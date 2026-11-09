@@ -11,31 +11,27 @@ const isProd =
 
 let postgresClient: any = null;
 let sqliteDb: any = null;
-let databaseReady: Promise<unknown> = Promise.resolve();
+let databaseReady: Promise<unknown> | undefined = Promise.resolve();
+let monitoringRetryAt = 0;
 
 if (isProd) {
-  const DATABASE_URL =
-    env["DATABASE_URL"] ||
-    "postgres://postgres:postgres@localhost:5432/knowledge_agri_hub";
+  const DATABASE_URL = env["DATABASE_URL"];
+  if (!DATABASE_URL || !/^postgres(?:ql)?:\/\//.test(DATABASE_URL)) {
+    throw new Error(
+      "Configure DATABASE_URL com a conexão PostgreSQL do banco existente da aplicação.",
+    );
+  }
   postgresClient = postgres(DATABASE_URL, {
     max: 10,
     idle_timeout: 20,
     connect_timeout: 10,
   });
 
-  // Produção já possui o schema base: nunca reaplicar seeds ou reconstruí-lo.
-  databaseReady = (async () => {
-    const migration = fs.readFileSync(
-      path.join(process.cwd(), "database", "migrations", "003_session_activity.sql"),
-      "utf-8",
-    );
-    // O pool exige begin() para reservar a conexão e garantir commit/rollback.
-    await postgresClient.begin(async (transaction: postgres.TransactionSql) => {
-      await transaction.unsafe(migration);
-    });
-  })();
-  void databaseReady.catch((err) => console.error("[Database migration]", err));
-
+  // Não aplica schema base nem seeds: a conexão deve apontar para os dados existentes.
+  databaseReady = undefined;
+  void ensureMonitoringReady().catch(() => {
+    // O erro já foi registrado; uma próxima consulta poderá tentar novamente.
+  });
 } else {
   // Inicialização do SQLite para desenvolvimento local (import dinâmico para não carregar nativos em produção)
   const { default: Database } = await import("better-sqlite3");
@@ -117,7 +113,9 @@ if (isProd) {
   const key = scryptSync("123456", salt, 64).toString("hex");
   const adminHash = `${salt}:${key}`;
 
-  sqliteDb.prepare(`
+  sqliteDb
+    .prepare(
+      `
     INSERT INTO app_users (id, email, nome_completo, cargo, password_hash, status, email_verified_at)
     VALUES (?, ?, ?, ?, ?, 'active', CURRENT_TIMESTAMP)
     ON CONFLICT(email) DO UPDATE SET
@@ -125,17 +123,72 @@ if (isProd) {
       cargo = 'Administrador do Sistema',
       password_hash = excluded.password_hash,
       status = 'active'
-  `).run(adminId, "joseduque@cooxupe.com.br", "José Duque da Silva Neto", "Administrador do Sistema", adminHash);
+  `,
+    )
+    .run(
+      adminId,
+      "joseduque@cooxupe.com.br",
+      "José Duque da Silva Neto",
+      "Administrador do Sistema",
+      adminHash,
+    );
 
-  sqliteDb.prepare(`
+  sqliteDb
+    .prepare(
+      `
     INSERT INTO user_roles (id, user_id, role)
     VALUES (?, ?, 'admin')
     ON CONFLICT(user_id, role) DO NOTHING
-  `).run("00000000-0000-0000-0000-000000000002", adminId);
+  `,
+    )
+    .run("00000000-0000-0000-0000-000000000002", adminId);
 }
 
 // Apenas o monitoramento depende desta migração; autenticação usa o schema existente.
+async function prepararMonitoramento(): Promise<void> {
+  const [schema] = await postgresClient`
+    SELECT to_regclass('public.app_users')::text AS users_table,
+      to_regclass('public.user_sessions')::text AS sessions_table,
+      to_regclass('public.user_session_activity')::text AS activity_table
+  `;
+  if (!schema?.users_table || !schema?.sessions_table) {
+    const ausentes = [
+      !schema?.users_table && "public.app_users",
+      !schema?.sessions_table && "public.user_sessions",
+    ].filter(Boolean);
+    throw new Error(
+      "MONITORING_BASE_MISSING: tabelas ausentes: " +
+        ausentes.join(", ") +
+        ". Confira DATABASE_URL e o banco/schema dos usuários existentes. Não recrie o banco nem aplique o seed de desenvolvimento.",
+    );
+  }
+  if (!schema.activity_table) {
+    const migration = fs.readFileSync(
+      path.join(process.cwd(), "database", "migrations", "003_session_activity.sql"),
+      "utf-8",
+    );
+    await postgresClient.begin(async (transaction: postgres.TransactionSql) => {
+      await transaction.unsafe(migration);
+    });
+  }
+  // Uma tabela já provisionada só exige leitura, sem tentar executar DDL novamente.
+  await postgresClient`
+    SELECT session_id, last_seen_at, active_seconds, tracked_from
+    FROM public.user_session_activity LIMIT 0
+  `;
+}
+
 export async function ensureMonitoringReady(): Promise<void> {
+  if (!isProd) return;
+  if (!databaseReady || (monitoringRetryAt > 0 && Date.now() >= monitoringRetryAt)) {
+    monitoringRetryAt = 0;
+    databaseReady = prepararMonitoramento().catch((error: unknown) => {
+      monitoringRetryAt = Date.now() + 30_000;
+      const cause = error as { code?: string; message?: string };
+      console.error("[Database monitoring]", cause.code || "INITIALIZATION_FAILED", cause.message);
+      throw error;
+    });
+  }
   await databaseReady;
 }
 

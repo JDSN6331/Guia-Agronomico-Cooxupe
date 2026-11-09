@@ -1,6 +1,3 @@
-import raw from "./programa2026.json";
-import { obterProgramaAtual, type ProgramaData } from "@/lib/programa-store";
-
 export type {
   ProdutoCafe,
   ProdutoMilhoSoja,
@@ -8,9 +5,6 @@ export type {
   JanelaCalendario,
   ProgramaData,
 } from "@/lib/programa-store";
-
-export const programa: ProgramaData =
-  typeof window !== "undefined" ? obterProgramaAtual() : (raw as unknown as ProgramaData);
 
 export const ANO_PROGRAMA = 2026;
 
@@ -75,9 +69,3 @@ export function buscaMultipla(termos: string[], campos: (string | undefined)[]):
 export function termosQueCasam(termos: string[], campos: (string | undefined)[]): string[] {
   return termos.filter((termo) => buscaEm(termo, campos));
 }
-
-export const totais = {
-  cafe: programa.cafe?.length || 0,
-  milhoSoja: programa.milhoSoja?.length || 0,
-  janelas: (programa.calendarioAdulto?.length || 0) + (programa.calendarioFormacao?.length || 0),
-};

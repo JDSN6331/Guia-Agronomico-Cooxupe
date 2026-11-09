@@ -50,3 +50,7 @@ npm run db:up
 Documentacao completa:
 
 - [docs/postgres-hostinger.md](file:///c:/Users/joseduque/Downloads/knowledge-agri-hub-main/knowledge-agri-hub-main/docs/postgres-hostinger.md)
+
+## Atualização da planilha oficial
+
+Consulte [Atualização da base agronômica](docs/base-agronomica.md) para importar o Programa de Uso Geral e publicar os dados atualizados.

@@ -5,7 +5,8 @@ import { AppShell } from "@/components/app-shell";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { buscaEm, programa, type JanelaCalendario } from "@/data/programa";
+import { buscaEm, type JanelaCalendario } from "@/data/programa";
+import { usePrograma } from "@/lib/use-programa";
 
 export const Route = createFileRoute("/_authenticated/calendario")({
   head: () => ({
@@ -28,6 +29,7 @@ export const Route = createFileRoute("/_authenticated/calendario")({
 });
 
 function PaginaCalendario() {
+  const programa = usePrograma();
   const [termo, setTermo] = useState("");
 
   return (
@@ -111,8 +113,8 @@ function Linha({ janelas, termo }: { janelas: JanelaCalendario[]; termo: string 
               </p>
             )}
             <div className="mt-4 space-y-3">
-              {j.categorias.map((c) => (
-                <div key={c.categoria} className="rounded-lg border border-border bg-muted/40 p-3">
+              {j.categorias.map((c, index) => (
+                <div key={`${c.categoria}-${index}`} className="rounded-lg border border-border bg-muted/40 p-3">
                   <p className="text-sm font-semibold leading-snug">{c.categoria}</p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {c.produtos.map((p) => (

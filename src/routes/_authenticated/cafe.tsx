@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { usePrograma } from "@/lib/use-programa";
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import {
@@ -19,7 +20,7 @@ import {
 import {
   buscaEm,
   buscaMultipla,
-  programa,
+
   termosEfetivos,
   termosQueCasam,
   unicos,
@@ -65,14 +66,15 @@ const camposBusca = (p: ProdutoCafe) => [
 ];
 
 function PaginaCafe() {
+  const programa = usePrograma();
   const [termo, setTermo] = useState("");
   const [termos, setTermos] = useState<string[]>([]);
   const [familia, setFamilia] = useState("todos");
   const [fornecedor, setFornecedor] = useState("todos");
   const [estagio, setEstagio] = useState("todos");
 
-  const familias = useMemo(() => unicos(programa.cafe.map((p) => p.familia)), []);
-  const fornecedores = useMemo(() => unicos(programa.cafe.map((p) => p.fornecedor)), []);
+  const familias = useMemo(() => unicos(programa.cafe.map((p) => p.familia)), [programa]);
+  const fornecedores = useMemo(() => unicos(programa.cafe.map((p) => p.fornecedor)), [programa]);
 
   // Termos confirmados (chips) + o que ainda está sendo digitado
   const termosBusca = useMemo(() => termosEfetivos(termos, termo), [termos, termo]);
@@ -86,7 +88,7 @@ function PaginaCafe() {
           (fornecedor === "todos" || p.fornecedor === fornecedor) &&
           (estagio === "todos" || (Boolean(p.dosagens[estagio]) && p.dosagens[estagio] !== "NA")),
       ),
-    [familia, fornecedor, estagio],
+    [familia, fornecedor, estagio, programa],
   );
 
   // Encontra o produto se QUALQUER um dos termos casar

@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/accordion";
 import { AcoesFichaProduto, Campo, Carencia } from "@/components/catalogo";
 import { FlaticonCoffee, FlaticonCornSoy } from "@/components/flaticon-icons";
-import { obterProgramaAtual } from "@/lib/programa-store";
+import { usePrograma } from "@/lib/use-programa";
 import type { ProdutoCafe, ProdutoMilhoSoja } from "@/data/programa";
 
 export const Route = createFileRoute("/_authenticated/familia-produtos")({
@@ -49,7 +49,7 @@ function formatarResumoFam(qtdCafe: number, qtdMilho: number) {
 }
 
 function PaginaFamiliasProdutos() {
-  const programa = useMemo(() => obterProgramaAtual(), []);
+  const programa = usePrograma();
   const [termo, setTermo] = useState("");
 
   // Agrupamento de produtos por família

@@ -11,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { programa } from "@/data/programa";
+import { usePrograma } from "@/lib/use-programa";
 import { FlaticonCalculator, FlaticonTankMix } from "@/components/flaticon-icons";
 import { Calculator, CheckCircle2, RotateCcw } from "lucide-react";
 
@@ -30,6 +30,7 @@ export const Route = createFileRoute("/_authenticated/calculadora")({
 });
 
 function PaginaCalculadora() {
+  const programa = usePrograma();
   const [tipoCultura, setTipoCultura] = useState<"cafe" | "milhoSoja">("cafe");
   const [produtoId, setProdutoId] = useState<string>("");
   const [areaHectares, setAreaHectares] = useState<string>("10");
@@ -52,7 +53,7 @@ function PaginaCalculadora() {
       fornecedor: p.fornecedor,
       grupo: p.grupo,
     }));
-  }, [tipoCultura]);
+  }, [tipoCultura, programa]);
 
   // Atualiza dosagem padrão ao selecionar produto
   function aoSelecionarProduto(id: string) {

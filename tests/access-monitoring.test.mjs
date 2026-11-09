@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { DatabaseSync } from "node:sqlite";
+import { PGlite } from "@electric-sql/pglite";
 
 const dbSource = readFileSync(new URL("../src/lib/db.server.ts", import.meta.url), "utf8");
 const schema = dbSource.match(/sqliteDb.exec\(`([\s\S]*?)`\);/)[1];
@@ -195,15 +196,39 @@ const loadDatabase = new AsyncFunction(
   "process",
   "scryptSync",
   "console",
+  "Date",
   databaseModule + "\nreturn { sql, ensureMonitoringReady };",
 );
 const migration = readFileSync(
   new URL("../database/migrations/003_session_activity.sql", import.meta.url),
   "utf8",
 );
-async function productionFixture(failure) {
+async function productionFixture(failure, options = {}) {
   const events = [];
-  const pool = async () => {
+  let now = 0;
+  let baseExists = options.baseExists ?? true;
+  let activityExists = options.activityExists ?? false;
+  class Clock extends Date {
+    static now() {
+      return now;
+    }
+  }
+  const pool = async (strings) => {
+    const query = strings.join("?");
+    if (query.includes("to_regclass")) {
+      events.push("schema");
+      return [
+        {
+          users_table: baseExists ? "app_users" : null,
+          sessions_table: baseExists ? "user_sessions" : null,
+          activity_table: activityExists ? "user_session_activity" : null,
+        },
+      ];
+    }
+    if (query.includes("LIMIT 0")) {
+      events.push("probe");
+      return [];
+    }
     events.push("query");
     return [{ id: user, email: "usuario-existente@teste.local" }];
   };
@@ -223,6 +248,7 @@ async function productionFixture(failure) {
           assert.match(statements, /CREATE TABLE IF NOT EXISTS public.user_session_activity/);
           if (failure) throw failure;
           events.push("migration");
+          activityExists = true;
         },
       });
       events.push("commit");
@@ -246,14 +272,26 @@ async function productionFixture(failure) {
       throw new Error("seed não deve executar");
     },
     { error: () => {} },
+    Clock,
   );
-  return { database, events };
+  return {
+    database,
+    events,
+    advance: (ms) => {
+      now += ms;
+    },
+    repair: () => {
+      baseExists = true;
+      activityExists = true;
+      failure = null;
+    },
+  };
 }
 
 test("migração usa conexão reservada por begin() sem BEGIN manual no pool", async () => {
   const { database, events } = await productionFixture();
   await database.ensureMonitoringReady();
-  assert.deepEqual(events, ["begin", "migration", "commit"]);
+  assert.deepEqual(events, ["schema", "begin", "migration", "commit", "probe"]);
   const rows = await database.sql`SELECT id, email FROM public.app_users`;
   assert.equal(rows[0].id, user);
 });
@@ -263,8 +301,108 @@ test("falha na migração causa rollback e não bloqueia consultas de autentica�
     new Error("permission denied for schema public"),
   );
   await assert.rejects(() => database.ensureMonitoringReady(), /permission denied/);
-  assert.deepEqual(events, ["begin", "rollback"]);
+  assert.deepEqual(events, ["schema", "begin", "rollback"]);
   const rows = await database.sql`SELECT id, email FROM public.app_users`;
   assert.equal(rows[0].email, "usuario-existente@teste.local");
-  assert.equal(events.at(-1), "query");
+});
+
+test("tabelas ausentes no início não deixam o monitoramento permanentemente indisponível", async () => {
+  const f = await productionFixture(null, { baseExists: false });
+  await assert.rejects(() => f.database.ensureMonitoringReady(), /MONITORING_BASE_MISSING/);
+  f.repair();
+  await assert.rejects(() => f.database.ensureMonitoringReady(), /MONITORING_BASE_MISSING/);
+  assert.deepEqual(f.events, ["schema"]); // respeita intervalo antes de tentar novamente
+  f.advance(30_000);
+  await Promise.all([f.database.ensureMonitoringReady(), f.database.ensureMonitoringReady()]);
+  assert.deepEqual(f.events, ["schema", "schema", "probe"]);
+  await f.database.ensureMonitoringReady();
+  assert.equal(f.events.length, 3);
+});
+
+test("tabela de monitoramento existente dispensa permissão de criar tabelas", async () => {
+  const f = await productionFixture(new Error("permission denied"), { activityExists: true });
+  await f.database.ensureMonitoringReady();
+  assert.deepEqual(f.events, ["schema", "probe"]);
+});
+
+test("produção sem DATABASE_URL não escolhe outro banco silenciosamente", async () => {
+  await assert.rejects(
+    () =>
+      loadDatabase(
+        () => {
+          throw new Error("não deve conectar");
+        },
+        {},
+        {},
+        { env: { NODE_ENV: "production" } },
+        () => {},
+        { error: () => {} },
+        Date,
+      ),
+    /Configure DATABASE_URL/,
+  );
+});
+
+test("PostgreSQL: migração, consulta, presença e histórico preservam os registros existentes", async (t) => {
+  const pg = await PGlite.create();
+  t.after(() => pg.close());
+  // Schema real; extensões não pertinentes ao monitoramento são dispensadas no banco isolado.
+  const base = readFileSync(
+    new URL("../database/init/001_postgres_base.sql", import.meta.url),
+    "utf8",
+  )
+    .replace(/^CREATE EXTENSION.*;$/gm, "")
+    .replace(/\bcitext\b/g, "text");
+  await pg.exec(base);
+  await pg.query(
+    "INSERT INTO public.app_users(id,email,nome_completo,status) VALUES ($1,$2,$3,'active')",
+    [user, "teste@local.test", "Técnico"],
+  );
+  const sessionId = "20000000-0000-0000-0000-000000000001";
+  await pg.query(
+    "INSERT INTO public.user_sessions(id,user_id,session_token_hash,created_at,expires_at) VALUES ($1,$2,'hash','2026-11-09T12:00:00Z','2026-11-10T12:00:00Z')",
+    [sessionId, user],
+  );
+  const before = (await pg.query("SELECT * FROM public.app_users")).rows;
+  await pg.transaction((tx) => tx.exec(migration));
+  await pg.transaction((tx) => tx.exec(migration));
+  assert.deepEqual((await pg.query("SELECT * FROM public.app_users")).rows, before);
+  let now = Date.parse("2026-11-09T12:01:00Z");
+  class Clock extends Date {
+    constructor(...args) {
+      super(...(args.length ? args : [now]));
+    }
+    static now() {
+      return now;
+    }
+  }
+  const sql = async (strings, ...values) => {
+    const query = strings.reduce((q, part, i) => q + (i ? "$" + i : "") + part, "");
+    return (await pg.query(query, values)).rows;
+  };
+  const auth = async () => {
+    const { rows } = await pg.query(
+      "SELECT id FROM public.user_sessions WHERE id=$1 AND revoked_at IS NULL AND expires_at > $2",
+      [sessionId, new Date(now)],
+    );
+    return rows.length ? { id: user, sessionId } : null;
+  };
+  const service = createService(sql, auth, Clock, async () => {});
+  assert.equal((await service.listarMonitoramento())[0].logins, 1);
+  assert.equal((await service.listarSessoes(user, 0)).sessoes[0].segundosAtivos, null);
+  await service.registrarPresenca(false);
+  now += 60_000;
+  await service.registrarPresenca(true);
+  const [row] = await service.listarMonitoramento();
+  assert.equal(row.online, true);
+  assert.equal(row.segundosAtivos, 60);
+  assert.equal(row.ultimoLogin, "2026-11-09T12:00:00.000Z");
+  const history = await service.listarSessoes(user, 0);
+  assert.equal(history.sessoes[0].segundosAtivos, 60);
+  await pg.query("UPDATE public.user_sessions SET revoked_at=$1 WHERE id=$2", [
+    new Date(now),
+    sessionId,
+  ]);
+  assert.equal((await service.listarMonitoramento())[0].online, false);
+  await assert.rejects(() => service.registrarPresenca(true), /Sessão expirada/);
 });

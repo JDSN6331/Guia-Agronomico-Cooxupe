@@ -1,7 +1,8 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { ArrowRight, Gauge, Layers, TriangleAlert } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { programa, totais, unicos } from "@/data/programa";
+import { unicos } from "@/data/programa";
+import { usePrograma } from "@/lib/use-programa";
 import { useAuth } from "@/lib/auth";
 import { APP } from "@/lib/app-config";
 import {
@@ -77,6 +78,7 @@ const ATALHOS = [
 ] as const;
 
 function Inicio() {
+  const programa = usePrograma();
   const { user, isAdmin } = useAuth();
   const nome = (user?.nomeCompleto || user?.email || "").split(" ")[0];
 
@@ -91,11 +93,11 @@ function Inicio() {
   ].filter(Boolean)).length;
 
   const metricas = [
-    { valor: totais.cafe, rotulo: "Produtos Café" },
-    { valor: totais.milhoSoja, rotulo: "Produtos Milho e Soja" },
+    { valor: programa.cafe.length, rotulo: "Produtos Café" },
+    { valor: programa.milhoSoja.length, rotulo: "Produtos Milho e Soja" },
     { valor: familias, rotulo: "Famílias de Produtos" },
     { valor: fornecedores, rotulo: "Fornecedores" },
-    { valor: totais.janelas, rotulo: "Janelas de Manejo" },
+    { valor: programa.calendarioAdulto.length + programa.calendarioFormacao.length, rotulo: "Janelas de Manejo" },
     { valor: programa.nutrientes?.length || 5, rotulo: "Grupos de Nutrientes" },
   ];
 

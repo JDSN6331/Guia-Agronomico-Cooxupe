@@ -89,7 +89,7 @@ Para desligar:
 npm run db:down
 ```
 
-Se voce alterar os scripts SQL depois do primeiro start, remova o volume do Docker antes de subir novamente para recriar o banco do zero.
+Se alterar os scripts SQL depois do primeiro start, aplique uma migração no banco existente. Não remova volumes de bancos que contenham usuários ou históricos a preservar.
 
 ## Estrutura recomendada no Easypanel
 
@@ -112,19 +112,17 @@ POSTGRES_PASSWORD=senha-forte
 POSTGRES_PORT=5432
 ```
 
-## Proximo passo da migracao
+## Estado atual da integração
 
-Hoje a aplicacao ainda usa Supabase para autenticacao e operacoes administrativas. Entao esta entrega deixa o banco pronto, mas a migracao completa exige trocar:
+O código atual usa PostgreSQL no servidor para autenticação, administração e
+monitoramento; no desenvolvimento local sem DATABASE_URL, usa SQLite.
+As variáveis SUPABASE_* não substituem DATABASE_URL nessa implementação.
 
-- `supabase.auth.signInWithPassword`
-- `supabase.auth.resetPasswordForEmail`
-- `supabase.auth.updateUser`
-- middleware de autenticacao baseado em token do Supabase
-- funcoes administrativas que hoje usam `auth.admin`
+DATABASE_URL deve apontar para o banco onde já existem public.app_users e
+public.user_sessions. O nome de exemplo guia_agronomico não deve substituir o
+nome de um banco existente que já contenha os usuários da instalação.
+A aplicação não executa o schema base nem o seed em produção.
 
-Sugestao de sequencia:
-
-1. Implementar camada de acesso ao Postgres no servidor.
-2. Migrar login, convite e redefinicao de senha para sessoes proprias.
-3. Substituir as consultas de papeis e usuarios.
-4. Desligar as dependencias do Supabase.
+Para erros de monitoramento, consulte [Monitoramento de acessos](monitoramento-acessos.md)
+e execute o diagnóstico somente de leitura em database/diagnostico-monitoramento.sql
+na conexão da aplicação antes de alterar qualquer estrutura.

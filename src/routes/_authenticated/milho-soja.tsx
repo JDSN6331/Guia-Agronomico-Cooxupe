@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { usePrograma } from "@/lib/use-programa";
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import {
@@ -19,7 +20,7 @@ import {
 import {
   buscaEm,
   buscaMultipla,
-  programa,
+
   termosEfetivos,
   termosQueCasam,
   unicos,
@@ -58,15 +59,16 @@ const camposBusca = (p: ProdutoMilhoSoja) => [
 ];
 
 function PaginaMilhoSoja() {
+  const programa = usePrograma();
   const [termo, setTermo] = useState("");
   const [termos, setTermos] = useState<string[]>([]);
   const [familia, setFamilia] = useState("todos");
   const [fornecedor, setFornecedor] = useState("todos");
   const [cultura, setCultura] = useState("todos");
 
-  const familias = useMemo(() => unicos(programa.milhoSoja.map((p) => p.familia)), []);
-  const fornecedores = useMemo(() => unicos(programa.milhoSoja.map((p) => p.fornecedor)), []);
-  const culturas = useMemo(() => unicos(programa.milhoSoja.map((p) => p.cultura)), []);
+  const familias = useMemo(() => unicos(programa.milhoSoja.map((p) => p.familia)), [programa]);
+  const fornecedores = useMemo(() => unicos(programa.milhoSoja.map((p) => p.fornecedor)), [programa]);
+  const culturas = useMemo(() => unicos(programa.milhoSoja.map((p) => p.cultura)), [programa]);
 
   // Termos confirmados (chips) + o que ainda está sendo digitado
   const termosBusca = useMemo(() => termosEfetivos(termos, termo), [termos, termo]);
@@ -80,7 +82,7 @@ function PaginaMilhoSoja() {
           (fornecedor === "todos" || p.fornecedor === fornecedor) &&
           (cultura === "todos" || p.cultura === cultura),
       ),
-    [familia, fornecedor, cultura],
+    [familia, fornecedor, cultura, programa],
   );
 
   // Encontra o produto se QUALQUER um dos termos casar

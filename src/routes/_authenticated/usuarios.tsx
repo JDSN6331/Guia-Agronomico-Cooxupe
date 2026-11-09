@@ -61,15 +61,15 @@ import {
 } from "@/lib/admin.functions";
 import { useAuth } from "@/lib/auth";
 import {
-  obterProgramaAtual,
   obterHistoricoVersoes,
   restaurarProgramaPadrao,
   salvarProgramaAtual,
-  type ProgramaData,
   type VersaoPlanilha,
 } from "@/lib/programa-store";
 import { exportarProgramaParaExcel } from "@/lib/excel-export";
 import { copiarTexto } from "@/lib/share-utils";
+import { lerArquivoPrograma } from "@/lib/programa-file";
+import { usePrograma } from "@/lib/use-programa";
 
 export const Route = createFileRoute("/_authenticated/usuarios")({
   head: () => ({
@@ -97,21 +97,25 @@ function iniciais(str: string) {
 function PaginaGestaoSistema() {
   const { isAdmin, user, carregando } = useAuth();
   const qc = useQueryClient();
-  const [programaAtual, setProgramaAtual] = useState<ProgramaData>(obterProgramaAtual);
+  const programaAtual = usePrograma();
   const [historico, setHistorico] = useState<VersaoPlanilha[]>(obterHistoricoVersoes);
+  const [importando, setImportando] = useState(false);
   const [usuarioRedefinirSenha, setUsuarioRedefinirSenha] = useState<{ id: string; nome: string; email: string } | null>(null);
 
   useEffect(() => {
     function atualizar() {
       try {
-        setProgramaAtual(obterProgramaAtual());
         setHistorico(obterHistoricoVersoes());
       } catch (e) {
         console.warn("Erro ao atualizar estado local:", e);
       }
     }
     window.addEventListener("storage_programa_atualizado", atualizar);
-    return () => window.removeEventListener("storage_programa_atualizado", atualizar);
+    window.addEventListener("storage", atualizar);
+    return () => {
+      window.removeEventListener("storage_programa_atualizado", atualizar);
+      window.removeEventListener("storage", atualizar);
+    };
   }, []);
 
   const usuarios = useQuery({
@@ -389,10 +393,13 @@ function PaginaGestaoSistema() {
                     variant="ghost"
                     size="sm"
                     onClick={() => {
-                      restaurarProgramaPadrao();
-                      setProgramaAtual(obterProgramaAtual());
-                      setHistorico(obterHistoricoVersoes());
-                      toast.success("Base restaurada para o padrão oficial 2026.");
+                      try {
+                        restaurarProgramaPadrao();
+                        setHistorico(obterHistoricoVersoes());
+                        toast.success("Base oficial restaurada.");
+                      } catch {
+                        toast.error("Não foi possível restaurar a base neste navegador.");
+                      }
                     }}
                     className="text-xs gap-1.5 text-muted-foreground hover:text-foreground"
                   >
@@ -435,44 +442,39 @@ function PaginaGestaoSistema() {
               <div>
                 <h3 className="font-display text-base font-bold">Enviar Nova Planilha de Atualização</h3>
                 <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
-                  Selecione um arquivo de planilha (formato <code className="text-primary font-mono">.json</code> ou <code className="text-primary font-mono font-bold">.xlsx</code>) contendo as tabelas atualizadas do Programa de Manejo. As alterações serão refletidas imediatamente no catálogo de produtos, calculadora e calendários.
+                  Selecione um arquivo de planilha (formato <code className="text-primary font-mono">.json</code> ou <code className="text-primary font-mono font-bold">.xlsx</code>) contendo as tabelas atualizadas do Programa de Manejo. Use a planilha original completa. A importação atualiza catálogos, calculadora e calendários somente neste navegador. Para atualizar a base oficial para todos, publique novamente o Guia com a planilha atualizada.
                 </p>
               </div>
 
               <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-primary/30 bg-primary/5 p-8 text-center transition-colors hover:border-primary/60">
                 <FileUp className="size-10 text-primary mb-3" />
                 <p className="font-display text-sm font-bold text-foreground">
-                  Arraste a nova planilha aqui ou clique para selecionar
+                  Selecione a planilha completa do Programa de Uso Geral
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Suporta arquivos de programa em JSON e planilhas formatadas (.json, .xlsx)
+                  Arquivos completos (.json, .xlsx, .xls). A exportação dos catálogos não contém os calendários.
                 </p>
                 <input
                   type="file"
                   accept=".json,.xlsx,.xls"
                   className="mt-4 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-4 file:py-2 file:text-xs file:font-semibold file:text-primary-foreground hover:file:bg-primary/90 cursor-pointer"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
+                  disabled={importando}
+                  onChange={async (e) => {
+                    const input = e.currentTarget;
+                    const file = input.files?.[0];
                     if (!file) return;
-
-                    const reader = new FileReader();
-                    reader.onload = (event) => {
-                      try {
-                        const content = event.target?.result as string;
-                        const data = JSON.parse(content) as ProgramaData;
-                        if (!data.cafe || !Array.isArray(data.cafe)) {
-                          throw new Error("O arquivo não possui o formato válido do Programa de Manejo.");
-                        }
-                        data.atualizadoEm = new Date().toISOString();
-                        salvarProgramaAtual(data, file.name, user?.nomeCompleto || user?.email || "Administrador");
-                        setProgramaAtual(data);
-                        setHistorico(obterHistoricoVersoes());
-                        toast.success("Nova base agronômica aplicada com sucesso!");
-                      } catch (err: any) {
-                        toast.error(err.message || "Erro ao processar o arquivo enviado. Certifique-se de que é uma planilha válida.");
-                      }
-                    };
-                    reader.readAsText(file);
+                    setImportando(true);
+                    try {
+                      const data = await lerArquivoPrograma(file);
+                      salvarProgramaAtual(data, file.name, user?.nomeCompleto || user?.email || "Administrador");
+                      setHistorico(obterHistoricoVersoes());
+                      toast.success("Base atualizada neste navegador.");
+                    } catch (err: unknown) {
+                      toast.error(err instanceof Error ? err.message : "Não foi possível importar a planilha.");
+                    } finally {
+                      input.value = "";
+                      setImportando(false);
+                    }
                   }}
                 />
               </div>
