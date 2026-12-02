@@ -10,6 +10,7 @@ const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "
 const oficial = json("../src/data/programa2026.json");
 const familias = json("../src/data/familias-complementares.json");
 const familiasComerciais = json("../src/data/familias-comerciais.json");
+const historicoOficial = json("../src/data/historico-versoes.json");
 
 function moduleUrl(name, imports = {}) {
   let source = stripTypeScriptTypes(
@@ -134,31 +135,27 @@ test("catálogo de famílias comerciais corresponde à planilha Família Comerci
   assert.equal(catalogo.totalItens, 5144);
   assert.equal(familiasComerciais.totalGrupos, catalogo.totalGrupos);
   assert.equal(familiasComerciais.totalFamilias, catalogo.totalFamilias);
-  assert.deepEqual(familiasComerciais.grupos, catalogo.grupos);
+  assert.equal(familiasComerciais.familias.length, familiasComerciais.totalFamilias);
+  assert.deepEqual(familiasComerciais.familias, catalogo.familias);
 
-  const cafeIds = new Set(oficial.cafe.map((p) => p.id));
-  const msIds = new Set(oficial.milhoSoja.map((p) => p.id));
+  const cafeNomes = new Set(oficial.cafe.map((p) => p.produto));
+  const msNomes = new Set(oficial.milhoSoja.map((p) => p.produto));
   const familiasNorm = new Set();
 
-  for (const g of familiasComerciais.grupos) {
-    assert.ok(g.grupo);
-    for (const l of g.linhas) {
-      assert.ok(l.linha);
-      for (const s of l.sublinhas) {
-        assert.ok(s.sublinha);
-        assert.equal(s.familia, `${g.grupo}.${l.linha}.${s.sublinha}`);
-        const fn = normalizarTextoFamilia(s.familia);
-        assert.equal(familiasNorm.has(fn), false, `Colisão normalizada de família: ${s.familia}`);
-        familiasNorm.add(fn);
-        for (const id of s.cafeIds) assert.ok(cafeIds.has(id), `cafeId inválido: ${id}`);
-        for (const id of s.milhoSojaIds) assert.ok(msIds.has(id), `milhoSojaId inválido: ${id}`);
-        for (const item of s.itens) {
-          assert.equal(item.grupo, g.grupo);
-          assert.equal(item.linha, l.linha);
-          assert.equal(item.sublinha, s.sublinha);
-          assert.equal(item.familia, s.familia);
-        }
-      }
+  for (const f of familiasComerciais.familias) {
+    assert.ok(f.grupo);
+    assert.ok(f.linha);
+    assert.ok(f.sublinha);
+    assert.equal(f.familia, `${f.grupo}.${f.linha}.${f.sublinha}`);
+    const fn = normalizarTextoFamilia(f.familia);
+    assert.equal(familiasNorm.has(fn), false, `Colisão normalizada de família: ${f.familia}`);
+    familiasNorm.add(fn);
+    assert.ok(f.produtos.length >= 1, `Família sem produtos: ${f.familia}`);
+    for (const prod of f.produtos) {
+      assert.ok(prod.nome);
+      if (prod.buscaCafe) assert.ok(cafeNomes.has(prod.buscaCafe), `buscaCafe inválida: ${prod.buscaCafe}`);
+      if (prod.buscaMilhoSoja)
+        assert.ok(msNomes.has(prod.buscaMilhoSoja), `buscaMilhoSoja inválida: ${prod.buscaMilhoSoja}`);
     }
   }
 });
@@ -271,6 +268,7 @@ async function storeFixture(t) {
   });
   const url = moduleUrl("programa-store", {
     "@/data/programa2026.json": encode(`export default ${JSON.stringify(oficial)}`),
+    "@/data/historico-versoes.json": encode(`export default ${JSON.stringify(historicoOficial)}`),
     "./programa-schema": schemaUrl,
   });
   const store = await import(url + `#fixture${fixtureId++}`);
@@ -290,6 +288,15 @@ test("cache antigo ou incompleto não sobrepõe a planilha oficial e não é apa
 
 test("importação atualiza snapshot, emite evento, persiste e restaura a base oficial", async (t) => {
   const { store, events } = await storeFixture(t);
+  assert.ok(historicoOficial.length >= 5);
+  assert.match(historicoOficial[0].dataEnvio, /^2026-12-02/);
+  assert.equal(historicoOficial[0].totalCafe, 483);
+  assert.equal(historicoOficial[0].totalMilhoSoja, 522);
+  assert.equal(historicoOficial[0].totalFamilias, 245);
+  assert.match(historicoOficial[0].nomeArquivo, /Programa de Uso Geral\.xlsx/);
+  assert.match(historicoOficial[0].nomeArquivo, /Família Comercial Insumos\.xlsx/);
+  assert.equal(store.obterHistoricoVersoes().length, historicoOficial.length);
+
   let notified = 0;
   events.addEventListener("storage_programa_atualizado", () => notified++);
   const data = structuredClone(programa);
@@ -299,9 +306,11 @@ test("importação atualiza snapshot, emite evento, persiste e restaura a base o
   assert.equal(store.obterProgramaAtual().cafe[0].produto, "Produto atualizado no teste");
   assert.strictEqual(store.obterProgramaAtual(), store.obterProgramaAtual());
   assert.equal(store.obterHistoricoVersoes()[0].totalCafe, 483);
+  assert.equal(store.obterHistoricoVersoes().length, historicoOficial.length + 1);
   store.restaurarProgramaPadrao();
   assert.equal(notified, 2);
   assert.equal(store.obterProgramaAtual().hashFonte, oficial.hashFonte);
+  assert.equal(store.obterHistoricoVersoes().length, historicoOficial.length);
 });
 
 test("erro de armazenamento ou base inválida não anuncia atualização", async (t) => {

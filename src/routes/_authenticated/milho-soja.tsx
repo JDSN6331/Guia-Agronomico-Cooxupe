@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePrograma } from "@/lib/use-programa";
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
@@ -30,6 +30,19 @@ import type { ItemExportavel } from "@/lib/export-resultados";
 import { FlaticonCornSoy } from "@/components/flaticon-icons";
 
 export const Route = createFileRoute("/_authenticated/milho-soja")({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { q?: string | undefined; familia?: string | undefined; grupo?: string | undefined } => ({
+    ...(typeof search["q"] === "string" && search["q"].trim()
+      ? { q: search["q"].trim() }
+      : {}),
+    ...(typeof search["familia"] === "string" && search["familia"].trim()
+      ? { familia: search["familia"].trim() }
+      : {}),
+    ...(typeof search["grupo"] === "string" && search["grupo"].trim()
+      ? { grupo: search["grupo"].trim() }
+      : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Milho e Soja | AgroBase" },
@@ -63,12 +76,19 @@ const camposBusca = (p: ProdutoMilhoSoja) => [
 
 function PaginaMilhoSoja() {
   const programa = usePrograma();
-  const [termo, setTermo] = useState("");
+  const search = Route.useSearch();
+  const [termo, setTermo] = useState(search.q ?? "");
   const [termos, setTermos] = useState<string[]>([]);
-  const [grupo, setGrupo] = useState("todos");
-  const [familia, setFamilia] = useState("todos");
+  const [grupo, setGrupo] = useState(search.grupo ?? "todos");
+  const [familia, setFamilia] = useState(search.familia ?? "todos");
   const [fornecedor, setFornecedor] = useState("todos");
   const [cultura, setCultura] = useState("todos");
+
+  useEffect(() => {
+    if (search.q !== undefined) setTermo(search.q);
+    if (search.familia !== undefined) setFamilia(search.familia);
+    if (search.grupo !== undefined) setGrupo(search.grupo);
+  }, [search.q, search.familia, search.grupo]);
 
   const grupos = useMemo(() => unicos(programa.milhoSoja.map((p) => p.grupo)), [programa]);
   const familias = useMemo(

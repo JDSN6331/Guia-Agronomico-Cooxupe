@@ -81,10 +81,47 @@ const { catalogo: catalogoFamilias } = importarFamiliasComerciaisExcel(
   },
 );
 
+const historicoDestino = new URL("src/data/historico-versoes.json", root);
+const historicoAtual = JSON.parse(await readFile(historicoDestino, "utf8").catch(() => "[]"));
+const idAtual = `versao-oficial-${hashFonte.slice(0, 12)}-${hashFamilias.slice(0, 12)}`;
+const versaoAtual = `Geral ${hashFonte.slice(0, 12)} · Famílias ${hashFamilias.slice(0, 12)} (Oficial)`;
+
+const indiceExistente = Array.isArray(historicoAtual)
+  ? historicoAtual.findIndex((item) => item && item.id === idAtual)
+  : -1;
+
+let historicoProximo;
+if (indiceExistente >= 0) {
+  historicoProximo = historicoAtual.map((item, idx) =>
+    idx === indiceExistente
+      ? {
+          ...item,
+          totalCafe: dataPrograma.cafe.length,
+          totalMilhoSoja: dataPrograma.milhoSoja.length,
+          totalFamilias: catalogoFamilias.totalFamilias,
+        }
+      : item,
+  );
+} else {
+  const novoRegistro = {
+    id: idAtual,
+    nomeArquivo: `${arquivoFonte} + ${arquivoFamilias}`,
+    versao: versaoAtual,
+    dataEnvio: new Date().toISOString(),
+    enviadoPor: "Sistema (Atualização Oficial)",
+    totalCafe: dataPrograma.cafe.length,
+    totalMilhoSoja: dataPrograma.milhoSoja.length,
+    totalFamilias: catalogoFamilias.totalFamilias,
+    resumo: `Atualização oficial automática: ${dataPrograma.cafe.length} produtos de Café, ${dataPrograma.milhoSoja.length} de Milho e Soja e ${catalogoFamilias.totalFamilias} famílias (${catalogoFamilias.totalProdutos.toLocaleString("pt-BR")} produtos consolidados a partir de ${catalogoFamilias.totalItens.toLocaleString("pt-BR")} itens).`,
+  };
+  historicoProximo = [novoRegistro, ...(Array.isArray(historicoAtual) ? historicoAtual : [])];
+}
+
 const saidas = [
   [new URL("src/data/familias-complementares.json", root), JSON.stringify(mapaComplementar, null, 2) + "\n"],
   [new URL("src/data/programa2026.json", root), JSON.stringify(dataPrograma, null, 2) + "\n"],
   [new URL("src/data/familias-comerciais.json", root), JSON.stringify(catalogoFamilias, null, 2) + "\n"],
+  [historicoDestino, JSON.stringify(historicoProximo, null, 2) + "\n"],
 ];
 
 const check = process.argv.includes("--check");

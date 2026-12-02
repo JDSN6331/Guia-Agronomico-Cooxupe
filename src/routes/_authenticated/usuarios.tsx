@@ -66,6 +66,8 @@ import {
   salvarProgramaAtual,
   type VersaoPlanilha,
 } from "@/lib/programa-store";
+import catalogoFamiliasJson from "@/data/familias-comerciais.json";
+import type { CatalogoFamiliasComerciais } from "@/lib/familias-import";
 import { exportarProgramaParaExcel } from "@/lib/excel-export";
 import { copiarTexto } from "@/lib/share-utils";
 import { lerArquivoPrograma } from "@/lib/programa-file";
@@ -98,6 +100,7 @@ function PaginaGestaoSistema() {
   const { isAdmin, user, carregando } = useAuth();
   const qc = useQueryClient();
   const programaAtual = usePrograma();
+  const catalogoFamilias = catalogoFamiliasJson as CatalogoFamiliasComerciais;
   const [historico, setHistorico] = useState<VersaoPlanilha[]>(obterHistoricoVersoes);
   const [importando, setImportando] = useState(false);
   const [usuarioRedefinirSenha, setUsuarioRedefinirSenha] = useState<{ id: string; nome: string; email: string } | null>(null);
@@ -374,6 +377,9 @@ function PaginaGestaoSistema() {
                     <h3 className="font-display text-base font-bold">Base Agronômica em Uso</h3>
                     <p className="text-xs text-muted-foreground">
                       {programaAtual.versao || "Programa de Manejo AgroBase (Oficial 2026)"}
+                      {historico[0]?.dataEnvio && !Number.isNaN(new Date(historico[0].dataEnvio).getTime())
+                        ? ` · Atualizado em ${new Date(historico[0].dataEnvio).toLocaleString("pt-BR")}`
+                        : ""}
                     </p>
                   </div>
                 </div>
@@ -408,7 +414,7 @@ function PaginaGestaoSistema() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-1">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
                 <div className="rounded-xl border border-border bg-card p-3">
                   <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
                     Café
@@ -423,6 +429,17 @@ function PaginaGestaoSistema() {
                   </p>
                   <p className="mt-1 font-display text-xl font-bold text-primary">
                     {programaAtual.milhoSoja?.length || 0} <span className="text-xs font-normal">produtos</span>
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-card p-3">
+                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
+                    Famílias Comerciais
+                  </p>
+                  <p className="mt-1 font-display text-xl font-bold text-primary">
+                    {catalogoFamilias.totalFamilias}{" "}
+                    <span className="text-xs font-normal">
+                      ({catalogoFamilias.totalProdutos.toLocaleString("pt-BR")} prod.)
+                    </span>
                   </p>
                 </div>
                 <div className="rounded-xl border border-border bg-card p-3">
@@ -482,24 +499,30 @@ function PaginaGestaoSistema() {
 
             {/* Histórico de Planilhas e Atualizações da Base (Audit Trail) */}
             <div className="panel p-6 space-y-4">
-              <div className="flex items-center gap-2">
-                <History className="size-5 text-gold" />
-                <h3 className="font-display text-base font-bold">Histórico de Versões & Planilhas Enviadas</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <History className="size-5 text-gold" />
+                  <h3 className="font-display text-base font-bold">Histórico de Versões & Planilhas Enviadas</h3>
+                </div>
+                <Badge variant="outline" className="border-gold/50 text-gold bg-gold/10 text-xs font-bold">
+                  {historico.length} {historico.length === 1 ? "atualização registrada" : "atualizações registradas"}
+                </Badge>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Registro completo de planilhas e atualizações da base agronômica para comprovação e auditoria. É possível exportar o arquivo Excel de qualquer versão enviada anteriormente.
+                Registro completo de atualizações oficiais da base agronômica e importações locais realizadas no navegador, com resumo das alterações em cada versão.
               </p>
 
               <div className="overflow-x-auto rounded-xl border border-border">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-muted/50 text-muted-foreground border-b border-border">
                     <tr>
-                      <th className="p-3 font-semibold">Data / Hora</th>
-                      <th className="p-3 font-semibold">Arquivo / Versão</th>
-                      <th className="p-3 font-semibold">Enviado Por</th>
+                      <th className="p-3 font-semibold whitespace-nowrap">Data / Hora</th>
+                      <th className="p-3 font-semibold">Arquivo / Versão e Detalhes</th>
+                      <th className="p-3 font-semibold">Responsável</th>
                       <th className="p-3 font-semibold text-center">Café</th>
-                      <th className="p-3 font-semibold text-center">Milho & Soja</th>
-                      <th className="p-3 font-semibold text-right">Ações</th>
+                      <th className="p-3 font-semibold text-center whitespace-nowrap">Milho & Soja</th>
+                      <th className="p-3 font-semibold text-center">Famílias</th>
+                      <th className="p-3 font-semibold text-right whitespace-nowrap">Ações / Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
@@ -507,34 +530,74 @@ function PaginaGestaoSistema() {
                       historico.filter(Boolean).map((v, index) => {
                         const dataValida = v.dataEnvio ? new Date(v.dataEnvio) : new Date();
                         const dataFormatada = isNaN(dataValida.getTime())
-                          ? new Date().toLocaleString("pt-BR")
-                          : dataValida.toLocaleString("pt-BR");
+                          ? "—"
+                          : dataValida.toLocaleString("pt-BR", {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            });
+                        const emUso = index === 0;
 
                         return (
-                          <tr key={v.id || `hist-${index}`} className="hover:bg-muted/30 transition-colors">
-                            <td className="p-3 font-mono text-[11px]">{dataFormatada}</td>
-                            <td className="p-3 font-medium text-foreground">
-                              {v.nomeArquivo || "Programa de uso 2026.xlsx"}
-                              <span className="block text-[10px] text-gold">{v.versao || "2026.1"}</span>
+                          <tr
+                            key={v.id || `hist-${index}`}
+                            className={emUso ? "bg-primary/5 hover:bg-primary/10 transition-colors" : "hover:bg-muted/30 transition-colors"}
+                          >
+                            <td className="p-3 font-mono text-[11px] whitespace-nowrap align-top">
+                              {dataFormatada}
                             </td>
-                            <td className="p-3 text-muted-foreground">{v.enviadoPor || "Sistema"}</td>
-                            <td className="p-3 text-center font-bold text-primary">{v.totalCafe ?? 0}</td>
-                            <td className="p-3 text-center font-bold text-primary">{v.totalMilhoSoja ?? 0}</td>
-                            <td className="p-3 text-right">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  exportarProgramaParaExcel(
-                                    programaAtual,
-                                    `Historico_${(v.nomeArquivo || "Planilha").replace(/\.[^/.]+$/, "")}.xlsx`,
-                                  );
-                                  toast.success(`Exportando versão "${v.nomeArquivo || "Planilha"}"...`);
-                                }}
-                                className="h-8 text-[11px] gap-1 border-gold/40 text-gold hover:bg-gold hover:text-black font-semibold"
-                              >
-                                <Download className="size-3" /> Exportar (Excel)
-                              </Button>
+                            <td className="p-3 align-top">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-foreground">
+                                  {v.nomeArquivo || "Programa de Uso Geral.xlsx"}
+                                </span>
+                                {emUso && (
+                                  <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white text-[10px] px-1.5 py-0 h-4">
+                                    Em uso
+                                  </Badge>
+                                )}
+                              </div>
+                              <span className="block text-[10px] text-gold font-medium mt-0.5">
+                                {v.versao || "Oficial"}
+                              </span>
+                              {v.resumo && (
+                                <p className="mt-1 text-[11px] leading-snug text-muted-foreground max-w-md">
+                                  {v.resumo}
+                                </p>
+                              )}
+                            </td>
+                            <td className="p-3 text-muted-foreground align-top whitespace-nowrap">
+                              {v.enviadoPor || "Sistema"}
+                            </td>
+                            <td className="p-3 text-center font-bold text-primary align-top">
+                              {v.totalCafe ?? 0}
+                            </td>
+                            <td className="p-3 text-center font-bold text-primary align-top">
+                              {v.totalMilhoSoja ?? 0}
+                            </td>
+                            <td className="p-3 text-center font-bold text-primary align-top">
+                              {v.totalFamilias ?? "—"}
+                            </td>
+                            <td className="p-3 text-right align-top whitespace-nowrap">
+                              {emUso ? (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => {
+                                    exportarProgramaParaExcel(
+                                      programaAtual,
+                                      `Atual_${(v.nomeArquivo || "Planilha").replace(/\.[^/.]+$/, "")}.xlsx`,
+                                    );
+                                    toast.success("Exportando base em uso...");
+                                  }}
+                                  className="h-8 text-[11px] gap-1 border-gold/40 text-gold hover:bg-gold hover:text-black font-semibold"
+                                >
+                                  <Download className="size-3" /> Exportar Atual (Excel)
+                                </Button>
+                              ) : (
+                                <Badge variant="secondary" className="text-[10px] font-normal">
+                                  Registro Histórico
+                                </Badge>
+                              )}
                             </td>
                           </tr>
                         );

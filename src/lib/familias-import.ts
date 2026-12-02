@@ -9,49 +9,23 @@ import {
 } from "./familia-classificador";
 import type { ProgramaData } from "./programa-store";
 
-export type CulturaAplicacaoItem = {
-  cultura: string;
-  dosagem?: string | undefined;
-  aplicacoes?: string | undefined;
-  inicio?: string | undefined;
-  fim?: string | undefined;
+export type ProdutoFamiliaComercial = {
+  nome: string;
+  fornecedor?: string | undefined;
+  buscaCafe?: string | undefined;
+  buscaMilhoSoja?: string | undefined;
+  culturas?: string[] | undefined;
 };
 
-export type ItemComercial = {
-  item: string;
-  descricao: string;
-  fornecedor: string;
+export type FamiliaComercialConsolidada = {
   grupo: string;
   linha: string;
   sublinha: string;
   familia: string;
-  culturas: CulturaAplicacaoItem[];
-  cafeIds: string[];
-  milhoSojaIds: string[];
-};
-
-export type SublinhaComercial = {
-  sublinha: string;
-  familia: string;
-  totalItens: number;
-  cafeIds: string[];
-  milhoSojaIds: string[];
-  itens: ItemComercial[];
-};
-
-export type LinhaComercial = {
-  linha: string;
-  totalSublinhas: number;
-  totalItens: number;
-  sublinhas: SublinhaComercial[];
-};
-
-export type GrupoComercial = {
-  grupo: string;
-  totalLinhas: number;
-  totalSublinhas: number;
-  totalItens: number;
-  linhas: LinhaComercial[];
+  totalSkus: number;
+  qtdCafe: number;
+  qtdMilhoSoja: number;
+  produtos: ProdutoFamiliaComercial[];
 };
 
 export type CatalogoFamiliasComerciais = {
@@ -59,22 +33,24 @@ export type CatalogoFamiliasComerciais = {
   hashFonte: string;
   atualizadoEm?: string | undefined;
   totalItens: number;
+  totalProdutos: number;
   totalGrupos: number;
   totalLinhas: number;
   totalFamilias: number;
-  grupos: GrupoComercial[];
+  grupos: string[];
+  familias: FamiliaComercialConsolidada[];
 };
 
 type LinhaBrutaInsumo = {
   item: string;
   descricao: string;
   fornecedor: string;
+  culturas: string[];
   grupoRaw: string;
   linhaRaw: string;
   sublinhaRaw: string;
   familiaErpRaw: string;
   familiaPlanRaw: string;
-  culturas: CulturaAplicacaoItem[];
   chaveBase: string;
   chaveSemEspaco: string;
   classificacao?: ClassificacaoFamilia | undefined;
@@ -91,6 +67,9 @@ const ALIAS_PRODUTO: Record<string, string> = {
   "re leaf": "re leaf",
   "re leaf +": "re leaf +",
   nutriox: "nutrioxi",
+  orkestrasc: "orkestra",
+  "orkestra sc": "orkestra",
+  avatar1: "avatar",
 };
 
 const ALIAS_FORNECEDOR: Record<string, string[]> = {
@@ -105,6 +84,47 @@ const ALIAS_FORNECEDOR: Record<string, string[]> = {
   "bayer roundup": ["bayer"],
 };
 
+const FORNECEDOR_EXIBICAO: [RegExp, string][] = [
+  [/\b(?:syngenta)\b/i, "Syngenta"],
+  [/\b(?:bayer)\b/i, "Bayer"],
+  [/\b(?:basf)\b/i, "Basf"],
+  [/\b(?:adama)\b/i, "Adama"],
+  [/\b(?:corteva|ctva)\b/i, "Corteva"],
+  [/\b(?:fmc)\b/i, "FMC"],
+  [/\b(?:upl)\b/i, "UPL"],
+  [/\b(?:ihara|iharabras|iharabrás)\b/i, "Ihara"],
+  [/\b(?:allplant)\b/i, "Allplant"],
+  [/\b(?:alltech|improcrop)\b/i, "Alltech"],
+  [/\b(?:stoller)\b/i, "Stoller"],
+  [/\b(?:oxiquimica|oxiquímica)\b/i, "Oxiquímica"],
+  [/\b(?:sipcam)\b/i, "Sipcam Nichino"],
+  [/\b(?:yara)\b/i, "Yara"],
+  [/\b(?:mosaic)\b/i, "Mosaic"],
+  [/\b(?:icl)\b/i, "ICL"],
+  [/\b(?:timac)\b/i, "Timac Agro"],
+  [/\b(?:ourofino|ouro fino)\b/i, "Ourofino"],
+  [/\b(?:nortox)\b/i, "Nortox"],
+  [/\b(?:nufarm)\b/i, "Nufarm"],
+  [/\b(?:albaugh)\b/i, "Albaugh"],
+  [/\b(?:agrichem)\b/i, "Agrichem"],
+  [/\b(?:valagro)\b/i, "Valagro"],
+  [/\b(?:agrocp)\b/i, "AgroCP"],
+  [/\b(?:vittia)\b/i, "Vittia"],
+  [/\b(?:koppert)\b/i, "Koppert"],
+  [/\b(?:cafe brasil|café brasil)\b/i, "Café Brasil"],
+  [/\b(?:fertilizantes tocantins)\b/i, "Fertilizantes Tocantins"],
+  [/\b(?:multitecnica|multitécnica)\b/i, "Multitécnica"],
+  [/\b(?:yoorin)\b/i, "Yoorin"],
+  [/\b(?:sumitomo)\b/i, "Sumitomo"],
+  [/\b(?:rainbow)\b/i, "Rainbow"],
+  [/\b(?:monsanto)\b/i, "Monsanto"],
+  [/\b(?:pioneer)\b/i, "Pioneer"],
+  [/\b(?:brevant)\b/i, "Brevant"],
+  [/\b(?:nidera)\b/i, "Nidera"],
+  [/\b(?:nk seeds)\b/i, "NK Seeds"],
+  [/\b(?:cooxupe|cooxupé)\b/i, "Cooxupé"],
+];
+
 function normalizarTokensMatch(value: string): string {
   return normalizarTextoFamilia(value)
     .replace(/®|™/g, " ")
@@ -117,10 +137,12 @@ function extrairNomeBaseProduto(nome: string): string {
   let s = normalizarTextoFamilia(nome)
     .replace(/\([^)]*saiu de linha[^)]*\)/gi, " ")
     .replace(/\([^)]*\)/g, " ")
-    .replace(/®|™/g, " ");
+    .replace(/®|™/g, " ")
+    .replace(/\bavatar1\b/gi, "avatar")
+    .replace(/\borkestrasc\b/gi, "orkestra");
 
   s = s.replace(
-    /^(?:inseticida e acaricida|inseticida e fungicida|fungicida e acaricida|fungicida e nematicida biologico|fungicida biologico|regulador de crescimento|espalhante adesivo|condicionador de solo|fertilizante foliar|fertilizanter foliar|fertilizante|herbicida|fungicida|inseticida|acaricida|nematicida|bactericida|adjuvante|inoculante biologico|inoculante|semente revestida|semente milho|semente soja|semente)\s+/i,
+    /^(?:inseticida e acaricida|inseticida e fungicida|fungicida e acaricida|fungicida e nematicida biologico|fungicida biologico|regulador de crescimento|espalhante adesivo|condicionador de solo|fertilizante foliar|fertilizanter foliar|fertilizante|herbicida|fungicida|inseticida|acaricida|nematicida|bactericida|adjuvante|bioestimulante|inoculante biologico|inoculante|semente revestida|semente milho|semente soja|semente)\s+/i,
     "",
   );
   s = s.replace(/\b\d+(?:[.,]\d+)?\s*(?:l|lt|lts|litros|kg|g|gr|ml|m|sc|saco|bag)\b.*$/i, "");
@@ -133,6 +155,68 @@ function extrairNomeBaseProduto(nome: string): string {
 
   if (s in ALIAS_PRODUTO) s = ALIAS_PRODUTO[s]!;
   return s;
+}
+
+export function limparNomeProdutoExibicao(descricao: string, grupo: string): string {
+  let s = limparTextoPlanilha(descricao)
+    .replace(/\bORKESTRASC\b/gi, "Orkestra SC")
+    .replace(/\bAVATAR1\b/gi, "Avatar");
+
+  s = s.replace(/\s+\bTROCA\b.*$/i, "").trim();
+  for (let i = 0; i < 2; i++) {
+    s = s
+      .replace(
+        /\s*\(\s*(?:big\s*bag|ensacado|saco|bag|balde|gal[aã]o|tambor|bombona|caixa|frasco|pacote)[^)]*\)\s*$/i,
+        "",
+      )
+      .trim();
+  }
+  s = s
+    .replace(
+      /\s+\b(?:big\s*bag|ensacado|saco|bag|balde|gal[aã]o|tambor|bombona|frasco)\b(?:\s*\d+(?:[.,]\d+)?)?(?:\s*(?:kg|g|gr|l|lt|lts|litros|litro|ml))?.*$/i,
+      "",
+    )
+    .trim();
+  s = s
+    .replace(/\s+\d+(?:[.,]\d+)?\s*(?:l|lt|lts|litros|litro|kg|g|gr|ml)\s*$/i, "")
+    .trim();
+
+  if (grupo !== "Sementes") {
+    const semPrefixo = s
+      .replace(
+        /^(?:Inseticida e Acaricida|Inseticida e Fungicida|Fungicida e Acaricida|Fungicida e Nematicida Biológico|Fungicida Biológico|Inoculante Biológico|Regulador de Crescimento|Espalhante Adesivo|Condicionador de Solo|Fertilizante Foliar|Fertilizanter Foliar|Herbicida|Fungicida|Inseticida|Acaricida|Nematicida|Bactericida|Adjuvante|Bioestimulante|Inoculante)\s+/i,
+        "",
+      )
+      .trim();
+    if (semPrefixo && !/^\d/.test(semPrefixo)) {
+      s = semPrefixo;
+    }
+  }
+
+  return s || limparTextoPlanilha(descricao);
+}
+
+export function limparFornecedorExibicao(fornecedor: string): string {
+  const limpo = limparTextoPlanilha(fornecedor);
+  if (!limpo || /^(?:n[aã]o aplic[aá]vel|n\/?a)$/i.test(limpo)) return "";
+  for (const [regex, nomeCurto] of FORNECEDOR_EXIBICAO) {
+    if (regex.test(limpo)) return nomeCurto;
+  }
+  const reduzido = limpo
+    .replace(
+      /\b(?:Indústria e Comércio de Fertilizantes|Indústria e Comércio de Insumos Agropecuários|Indústria Comércio Importação e Exportação|Comércio, Representação, Importação e Exportação|Proteção de Cultivos|Indústria e Comércio|do Brasil|Ltda\.?|S\.?A\.?|S\/A|- EPP)\b/gi,
+      "",
+    )
+    .replace(/[.,/-]+\s*$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return reduzido || limpo;
+}
+
+function chaveProdutoConsolidado(nome: string): string {
+  return normalizarTextoFamilia(nome)
+    .replace(/[^a-z0-9+%]+/g, "")
+    .trim();
 }
 
 function fornecedoresCompativeis(fornPrograma: string, fornInsumo: string): boolean {
@@ -155,31 +239,14 @@ function normalizarCultura(raw: string): string {
   return c;
 }
 
-function lerCulturasLinha(row: string[]): CulturaAplicacaoItem[] {
-  const blocos = [
-    [8, 9, 10, 11, 12],
-    [14, 15, 16, 18, 19],
-    [21, 22, 23, 25, 26],
-  ] as const;
-  const culturas: CulturaAplicacaoItem[] = [];
-  for (const [cCol, dCol, aCol, iCol, fCol] of blocos) {
-    const cultura = normalizarCultura(row[cCol] || "");
-    if (!cultura) continue;
-    const dosagem = limparTextoPlanilha(row[dCol]);
-    const aplicacoes = limparTextoPlanilha(row[aCol]);
-    const inicio = limparTextoPlanilha(row[iCol]);
-    const fim = limparTextoPlanilha(row[fCol]);
-    if (culturas.length === 0 || dosagem || inicio || fim || aplicacoes) {
-      culturas.push({
-        cultura,
-        ...(dosagem ? { dosagem } : {}),
-        ...(aplicacoes ? { aplicacoes } : {}),
-        ...(inicio ? { inicio } : {}),
-        ...(fim ? { fim } : {}),
-      });
-    }
+function lerCulturasLinha(row: string[]): string[] {
+  const cols = [8, 14, 21] as const;
+  const set = new Set<string>();
+  for (const col of cols) {
+    const cultura = normalizarCultura(row[col] || "");
+    if (cultura) set.add(cultura);
   }
-  return culturas;
+  return Array.from(set);
 }
 
 function ehSementeProduto(nome: string, categoria?: string): boolean {
@@ -248,10 +315,14 @@ function escolherMelhorFamilia(
   const catNorm = normalizarTextoFamilia(categoriaOriginal || "");
   if (catalogo === "cafe") {
     if (catNorm.includes("solo")) {
-      const solo = pool.filter((c) => normalizarTextoFamilia(c.classificacao!.sublinha).includes("solo"));
+      const solo = pool.filter((c) =>
+        normalizarTextoFamilia(c.classificacao!.sublinha).includes("solo"),
+      );
       if (solo.length > 0) pool = solo;
     } else if (catNorm.includes("folha")) {
-      const folha = pool.filter((c) => !normalizarTextoFamilia(c.classificacao!.sublinha).includes("solo"));
+      const folha = pool.filter(
+        (c) => !normalizarTextoFamilia(c.classificacao!.sublinha).includes("solo"),
+      );
       if (folha.length > 0) pool = folha;
     }
     const prefCafe = pool.filter((c) => ehSublinhaCafe(c.classificacao!.sublinha));
@@ -309,12 +380,12 @@ export function importarFamiliasComerciaisExcel(
       item,
       descricao,
       fornecedor,
+      culturas: lerCulturasLinha(row),
       grupoRaw,
       linhaRaw,
       sublinhaRaw,
       familiaErpRaw,
       familiaPlanRaw,
-      culturas: lerCulturasLinha(row),
       chaveBase,
       chaveSemEspaco,
     };
@@ -336,7 +407,7 @@ export function importarFamiliasComerciaisExcel(
     }
   }
 
-  // Resolve as 46 linhas sem NOVO GRUPO na planilha comercial
+  // Resolve as linhas sem NOVO GRUPO na planilha comercial
   for (const entrada of brutos) {
     if (entrada.classificacao) continue;
 
@@ -373,8 +444,8 @@ export function importarFamiliasComerciaisExcel(
 
   // Mapeia produtos do Programa de Uso Geral <-> SKUs comerciais
   const mapaComplementar: Record<string, string> = {};
-  const skuCafeIds = new Map<LinhaBrutaInsumo, Set<string>>();
-  const skuMsIds = new Map<LinhaBrutaInsumo, Set<string>>();
+  const skuCafeNome = new Map<LinhaBrutaInsumo, string>();
+  const skuMsNome = new Map<LinhaBrutaInsumo, string>();
 
   const buscarCandidatos = (produto: string, ehSemente: boolean): LinhaBrutaInsumo[] => {
     const base = extrairNomeBaseProduto(produto);
@@ -408,12 +479,7 @@ export function importarFamiliasComerciaisExcel(
             c.classificacao?.familia === melhor.familia &&
             (!p.fornecedor || fornecedoresCompativeis(p.fornecedor, c.fornecedor))
           ) {
-            let set = skuCafeIds.get(c);
-            if (!set) {
-              set = new Set<string>();
-              skuCafeIds.set(c, set);
-            }
-            set.add(p.id);
+            skuCafeNome.set(c, p.produto);
           }
         }
       }
@@ -430,139 +496,172 @@ export function importarFamiliasComerciaisExcel(
             c.classificacao?.familia === melhor.familia &&
             (!p.fornecedor || fornecedoresCompativeis(p.fornecedor, c.fornecedor))
           ) {
-            let set = skuMsIds.get(c);
-            if (!set) {
-              set = new Set<string>();
-              skuMsIds.set(c, set);
-            }
-            set.add(p.id);
+            skuMsNome.set(c, p.produto);
           }
         }
       }
     }
   }
 
-  // Monta árvore Grupo > Linha > Sublinha > Itens
-  const gruposMap = new Map<
-    string,
-    Map<string, Map<string, { familia: string; itens: ItemComercial[]; cafeIds: Set<string>; milhoSojaIds: Set<string> }>>
-  >();
+  // Consolida por Família Comercial (Grupo.Linha.Sublinha) -> Produtos únicos
+  type BucketProduto = {
+    nome: string;
+    fornecedor: string;
+    buscaCafe?: string | undefined;
+    buscaMilhoSoja?: string | undefined;
+    culturas: Set<string>;
+  };
+
+  type BucketFamilia = {
+    grupo: string;
+    linha: string;
+    sublinha: string;
+    familia: string;
+    totalSkus: number;
+    produtos: Map<string, BucketProduto>;
+  };
+
+  const familiasMap = new Map<string, BucketFamilia>();
+  const garantirFamilia = (cls: ClassificacaoFamilia): BucketFamilia => {
+    let bucket = familiasMap.get(cls.familia);
+    if (!bucket) {
+      bucket = {
+        grupo: cls.grupo,
+        linha: cls.linha,
+        sublinha: cls.sublinha,
+        familia: cls.familia,
+        totalSkus: 0,
+        produtos: new Map(),
+      };
+      familiasMap.set(cls.familia, bucket);
+    }
+    return bucket;
+  };
+
+  const adicionarProdutoNaFamilia = (
+    bucket: BucketFamilia,
+    dados: {
+      nome: string;
+      fornecedor: string;
+      buscaCafe?: string | undefined;
+      buscaMilhoSoja?: string | undefined;
+      culturas?: string[] | undefined;
+    },
+  ) => {
+    const chave = chaveProdutoConsolidado(dados.nome);
+    if (!chave) return;
+    const existente = bucket.produtos.get(chave);
+    if (!existente) {
+      bucket.produtos.set(chave, {
+        nome: dados.nome,
+        fornecedor: dados.fornecedor,
+        ...(dados.buscaCafe ? { buscaCafe: dados.buscaCafe } : {}),
+        ...(dados.buscaMilhoSoja ? { buscaMilhoSoja: dados.buscaMilhoSoja } : {}),
+        culturas: new Set(dados.culturas || []),
+      });
+      return;
+    }
+    if (!existente.fornecedor && dados.fornecedor) existente.fornecedor = dados.fornecedor;
+    if (!existente.buscaCafe && dados.buscaCafe) existente.buscaCafe = dados.buscaCafe;
+    if (!existente.buscaMilhoSoja && dados.buscaMilhoSoja)
+      existente.buscaMilhoSoja = dados.buscaMilhoSoja;
+    for (const c of dados.culturas || []) existente.culturas.add(c);
+  };
 
   for (const entrada of brutos) {
     const cls = entrada.classificacao!;
-    const itemCafeIds = Array.from(skuCafeIds.get(entrada) || []);
-    const itemMsIds = Array.from(skuMsIds.get(entrada) || []);
+    const bucket = garantirFamilia(cls);
+    bucket.totalSkus += 1;
 
-    const itemObj: ItemComercial = {
-      item: entrada.item,
-      descricao: entrada.descricao,
-      fornecedor: entrada.fornecedor,
-      grupo: cls.grupo,
-      linha: cls.linha,
-      sublinha: cls.sublinha,
-      familia: cls.familia,
+    const nomeCafe = skuCafeNome.get(entrada);
+    const nomeMs = skuMsNome.get(entrada);
+    const nomeExibicao = nomeCafe || nomeMs || limparNomeProdutoExibicao(entrada.descricao, cls.grupo);
+
+    adicionarProdutoNaFamilia(bucket, {
+      nome: nomeExibicao,
+      fornecedor: limparFornecedorExibicao(entrada.fornecedor),
+      buscaCafe: nomeCafe,
+      buscaMilhoSoja: nomeMs,
       culturas: entrada.culturas,
-      cafeIds: itemCafeIds,
-      milhoSojaIds: itemMsIds,
-    };
-
-    let linhasMap = gruposMap.get(cls.grupo);
-    if (!linhasMap) {
-      linhasMap = new Map();
-      gruposMap.set(cls.grupo, linhasMap);
-    }
-    let sublinhasMap = linhasMap.get(cls.linha);
-    if (!sublinhasMap) {
-      sublinhasMap = new Map();
-      linhasMap.set(cls.linha, sublinhasMap);
-    }
-    let bucket = sublinhasMap.get(cls.sublinha);
-    if (!bucket) {
-      bucket = { familia: cls.familia, itens: [], cafeIds: new Set(), milhoSojaIds: new Set() };
-      sublinhasMap.set(cls.sublinha, bucket);
-    }
-    bucket.itens.push(itemObj);
-    for (const id of itemCafeIds) bucket.cafeIds.add(id);
-    for (const id of itemMsIds) bucket.milhoSojaIds.add(id);
+    });
   }
 
-  // Se alguma ficha do programa também casar pela família canônica final (incluindo classificações por equivalência),
-  // garante que a sublinha também aponte para todas as fichas técnicas daquela família
+  // Inclui também produtos do Programa de Uso Geral classificados por equivalência
   if (programa) {
-    const cafePorFam = new Map<string, string[]>();
     for (const p of programa.cafe) {
       if (!p.familia) continue;
-      const arr = cafePorFam.get(p.familia);
-      if (arr) arr.push(p.id);
-      else cafePorFam.set(p.familia, [p.id]);
+      const cls = parsearFamiliaPonto(p.familia);
+      if (!cls) continue;
+      const bucket = garantirFamilia(cls);
+      adicionarProdutoNaFamilia(bucket, {
+        nome: p.produto,
+        fornecedor: limparFornecedorExibicao(p.fornecedor || ""),
+        buscaCafe: p.produto,
+        culturas: ["Café"],
+      });
     }
-    const msPorFam = new Map<string, string[]>();
     for (const p of programa.milhoSoja) {
       if (!p.familia) continue;
-      const arr = msPorFam.get(p.familia);
-      if (arr) arr.push(p.id);
-      else msPorFam.set(p.familia, [p.id]);
-    }
-    for (const linhasMap of gruposMap.values()) {
-      for (const sublinhasMap of linhasMap.values()) {
-        for (const bucket of sublinhasMap.values()) {
-          for (const id of cafePorFam.get(bucket.familia) || []) bucket.cafeIds.add(id);
-          for (const id of msPorFam.get(bucket.familia) || []) bucket.milhoSojaIds.add(id);
-        }
-      }
+      const cls = parsearFamiliaPonto(p.familia);
+      if (!cls) continue;
+      const bucket = garantirFamilia(cls);
+      adicionarProdutoNaFamilia(bucket, {
+        nome: p.produto,
+        fornecedor: limparFornecedorExibicao(p.fornecedor || ""),
+        buscaMilhoSoja: p.produto,
+        culturas: p.cultura ? [p.cultura] : undefined,
+      });
     }
   }
 
   const cmp = (a: string, b: string) => a.localeCompare(b, "pt-BR");
+  const gruposSet = new Set<string>();
+  const linhasSet = new Set<string>();
 
-  let totalLinhas = 0;
-  let totalFamilias = 0;
-  const grupos: GrupoComercial[] = Array.from(gruposMap.entries())
-    .sort(([a], [b]) => cmp(a, b))
-    .map(([grupo, linhasMap]) => {
-      const linhas: LinhaComercial[] = Array.from(linhasMap.entries())
-        .sort(([a], [b]) => cmp(a, b))
-        .map(([linha, sublinhasMap]) => {
-          const sublinhas: SublinhaComercial[] = Array.from(sublinhasMap.entries())
-            .sort(([a], [b]) => cmp(a, b))
-            .map(([sublinha, bucket]) => {
-              bucket.itens.sort((a, b) => cmp(a.descricao, b.descricao));
-              return {
-                sublinha,
-                familia: bucket.familia,
-                totalItens: bucket.itens.length,
-                cafeIds: Array.from(bucket.cafeIds),
-                milhoSojaIds: Array.from(bucket.milhoSojaIds),
-                itens: bucket.itens,
-              };
-            });
-          totalFamilias += sublinhas.length;
+  const familias: FamiliaComercialConsolidada[] = Array.from(familiasMap.values())
+    .map((bucket) => {
+      gruposSet.add(bucket.grupo);
+      linhasSet.add(`${bucket.grupo}|${bucket.linha}`);
+
+      const produtos: ProdutoFamiliaComercial[] = Array.from(bucket.produtos.values())
+        .map((p) => {
+          const culturas = Array.from(p.culturas).sort(cmp);
           return {
-            linha,
-            totalSublinhas: sublinhas.length,
-            totalItens: sublinhas.reduce((acc, s) => acc + s.totalItens, 0),
-            sublinhas,
+            nome: p.nome,
+            ...(p.fornecedor ? { fornecedor: p.fornecedor } : {}),
+            ...(p.buscaCafe ? { buscaCafe: p.buscaCafe } : {}),
+            ...(p.buscaMilhoSoja ? { buscaMilhoSoja: p.buscaMilhoSoja } : {}),
+            ...(culturas.length > 0 ? { culturas } : {}),
           };
-        });
-      totalLinhas += linhas.length;
+        })
+        .sort((a, b) => cmp(a.nome, b.nome));
+
       return {
-        grupo,
-        totalLinhas: linhas.length,
-        totalSublinhas: linhas.reduce((acc, l) => acc + l.totalSublinhas, 0),
-        totalItens: linhas.reduce((acc, l) => acc + l.totalItens, 0),
-        linhas,
+        grupo: bucket.grupo,
+        linha: bucket.linha,
+        sublinha: bucket.sublinha,
+        familia: bucket.familia,
+        totalSkus: bucket.totalSkus,
+        qtdCafe: produtos.filter((p) => Boolean(p.buscaCafe)).length,
+        qtdMilhoSoja: produtos.filter((p) => Boolean(p.buscaMilhoSoja)).length,
+        produtos,
       };
-    });
+    })
+    .sort((a, b) => cmp(a.familia, b.familia));
+
+  const totalProdutos = familias.reduce((acc, f) => acc + f.produtos.length, 0);
 
   const catalogo: CatalogoFamiliasComerciais = {
     arquivoFonte: metadados?.arquivoFonte || "Família Comercial Insumos.xlsx",
     hashFonte: metadados?.hashFonte || "",
     ...(metadados?.atualizadoEm ? { atualizadoEm: metadados.atualizadoEm } : {}),
     totalItens: brutos.length,
-    totalGrupos: grupos.length,
-    totalLinhas,
-    totalFamilias,
-    grupos,
+    totalProdutos,
+    totalGrupos: gruposSet.size,
+    totalLinhas: linhasSet.size,
+    totalFamilias: familias.length,
+    grupos: Array.from(gruposSet).sort(cmp),
+    familias,
   };
 
   return { catalogo, mapaComplementar };

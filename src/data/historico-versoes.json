@@ -1,0 +1,55 @@
+[
+  {
+    "id": "versao-oficial-0c3962e9c5bc-65326ea6780d",
+    "nomeArquivo": "Programa de Uso Geral.xlsx + Família Comercial Insumos.xlsx",
+    "versao": "Geral 0c3962e9c5bc · Famílias 65326ea6 (Oficial)",
+    "dataEnvio": "2026-12-02T15:53:17-03:00",
+    "enviadoPor": "José Duque da Silva Neto",
+    "totalCafe": 483,
+    "totalMilhoSoja": 522,
+    "totalFamilias": 245,
+    "resumo": "Atualização da aba Café (473 → 483 produtos, com novas inclusões e revisões técnicas) e adoção oficial da planilha Família Comercial Insumos (245 famílias em Grupo › Linha › Sublinha, 3.182 produtos consolidados a partir de 5.144 itens)."
+  },
+  {
+    "id": "versao-oficial-c9a4ed983bfa",
+    "nomeArquivo": "Programa de Uso Geral.xlsx",
+    "versao": "Geral c9a4ed983bfa (Oficial)",
+    "dataEnvio": "2026-11-09T16:01:31-03:00",
+    "enviadoPor": "Sistema (Oficial)",
+    "totalCafe": 473,
+    "totalMilhoSoja": 522,
+    "totalFamilias": 207,
+    "resumo": "Sincronização auditável da planilha oficial por hash SHA-256, tratamento de células mescladas de dosagem e validação estrutural das abas."
+  },
+  {
+    "id": "versao-oficial-geral-1",
+    "nomeArquivo": "Programa de Uso Geral.xlsx",
+    "versao": "Geral.1 (Oficial)",
+    "dataEnvio": "2026-08-24T18:06:12-03:00",
+    "enviadoPor": "José Duque da Silva Neto",
+    "totalCafe": 473,
+    "totalMilhoSoja": 522,
+    "totalFamilias": 207,
+    "resumo": "Migração para a planilha consolidada Programa de Uso Geral, preservação das dosagens NA nos 5 estágios fenológicos do Café e unificação inicial de famílias."
+  },
+  {
+    "id": "versao-oficial-2026-2",
+    "nomeArquivo": "Programa de uso 2026.xlsx + Itens.xlsx",
+    "versao": "2026.2 (Oficial)",
+    "dataEnvio": "2026-08-06T16:41:50-03:00",
+    "enviadoPor": "José Duque da Silva Neto",
+    "totalCafe": 463,
+    "totalMilhoSoja": 517,
+    "resumo": "Revisão de dosagens e unidades de aplicação por estágio fenológico e primeiro vínculo de famílias de produtos com Itens.xlsx."
+  },
+  {
+    "id": "versao-oficial-2026-1",
+    "nomeArquivo": "Programa de uso 2026.xlsx",
+    "versao": "2026.1 (Implantação Inicial)",
+    "dataEnvio": "2026-08-05T23:31:02-03:00",
+    "enviadoPor": "José Duque da Silva Neto",
+    "totalCafe": 463,
+    "totalMilhoSoja": 517,
+    "resumo": "Implantação inicial da base agronômica 2026 com os catálogos de Café, Milho e Soja, nutrientes individuais e calendários de manejo."
+  }
+]

@@ -90,9 +90,7 @@ function Inicio() {
   ].filter(Boolean)).length;
 
   const catalogoFamilias = catalogoFamiliasJson as CatalogoFamiliasComerciais;
-  const familiasOficiais = catalogoFamilias.grupos.flatMap((g) =>
-    g.linhas.flatMap((l) => l.sublinhas.map((s) => s.familia)),
-  );
+  const familiasOficiais = catalogoFamilias.familias.map((f) => f.familia);
   const familias = unicos([
     ...familiasOficiais,
     ...programa.cafe.map((p) => p.familia),

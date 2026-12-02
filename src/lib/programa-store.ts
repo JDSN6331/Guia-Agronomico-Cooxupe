@@ -1,4 +1,5 @@
 import raw2026 from "@/data/programa2026.json";
+import historicoOficialRaw from "@/data/historico-versoes.json";
 import { programaSchema } from "./programa-schema";
 
 export type ProdutoCafe = {
@@ -54,6 +55,8 @@ export type VersaoPlanilha = {
   enviadoPor: string;
   totalCafe: number;
   totalMilhoSoja: number;
+  totalFamilias?: number | undefined;
+  resumo?: string | undefined;
 };
 
 export type ProgramaData = {
@@ -73,18 +76,9 @@ export type ProgramaData = {
 const STORAGE_KEY = "guia_agronomico_programa_data";
 const HISTORICO_KEY = "guia_agronomico_historico_versoes";
 const oficial = raw2026 as ProgramaData;
+const HISTORICO_OFICIAL = historicoOficialRaw as VersaoPlanilha[];
 let ultimoSalvo: string | null | undefined;
 let ultimoPrograma: ProgramaData = oficial;
-
-const VERSAO_OFICIAL_PADRAO: VersaoPlanilha = {
-  id: "versao-oficial-" + oficial.hashFonte,
-  nomeArquivo: oficial.arquivoFonte || "Programa de Uso Geral.xlsx",
-  versao: oficial.versao || "Oficial",
-  dataEnvio: oficial.atualizadoEm || "",
-  enviadoPor: "Sistema (Oficial)",
-  totalCafe: oficial.cafe.length,
-  totalMilhoSoja: oficial.milhoSoja.length,
-};
 
 export function obterProgramaOficial(): ProgramaData {
   return oficial;
@@ -120,7 +114,15 @@ export function salvarProgramaAtual(
   const validado = programaSchema.parse(novoPrograma);
   if (typeof window === "undefined") throw new Error("A importação deve ser feita no navegador.");
   const salvo = { ...validado, versaoBase: oficial.hashFonte };
-  const historicoAtual = obterHistoricoVersoes();
+  const locaisAtuais = obterHistoricoVersoes().filter(
+    (h) => !String(h.id).startsWith("versao-oficial-"),
+  );
+  const totalFamilias = new Set(
+    [
+      ...validado.cafe.map((p) => p.familia),
+      ...validado.milhoSoja.map((p) => p.familia),
+    ].filter(Boolean),
+  ).size;
   const novaVersao: VersaoPlanilha = {
     id: "versao-" + Date.now(),
     nomeArquivo,
@@ -129,13 +131,15 @@ export function salvarProgramaAtual(
     enviadoPor: usuario,
     totalCafe: validado.cafe.length,
     totalMilhoSoja: validado.milhoSoja.length,
+    ...(totalFamilias > 0 ? { totalFamilias } : {}),
+    resumo: "Importação manual realizada pelo navegador (aplicada localmente neste dispositivo).",
   };
   // Uma falha de persistência deve chegar à tela, sem anunciar sucesso.
   localStorage.setItem(STORAGE_KEY, JSON.stringify(salvo));
   try {
     localStorage.setItem(
       HISTORICO_KEY,
-      JSON.stringify([novaVersao, ...historicoAtual].slice(0, 15)),
+      JSON.stringify([novaVersao, ...locaisAtuais].slice(0, 15)),
     );
   } catch (err) {
     console.warn("[Programa Store] Não foi possível salvar o histórico:", err);
@@ -157,13 +161,13 @@ export function obterHistoricoVersoes(): VersaoPlanilha[] {
             typeof item.versao === "string" &&
             !String(item.id).startsWith("versao-oficial-"),
         );
-        return [...validos, VERSAO_OFICIAL_PADRAO];
+        return [...validos, ...HISTORICO_OFICIAL];
       }
     } catch (err) {
       console.warn("[Programa Store] Erro ao ler histórico:", err);
     }
   }
-  return [VERSAO_OFICIAL_PADRAO];
+  return HISTORICO_OFICIAL;
 }
 
 export function restaurarProgramaPadrao() {
