@@ -6,6 +6,8 @@ export type DadosFichaProduto = {
   ingrediente?: string | undefined;
   fornecedor?: string | undefined;
   grupo?: string | undefined;
+  linha?: string | undefined;
+  sublinha?: string | undefined;
   familia?: string | undefined;
   dosagens?: Record<string, string> | undefined;
   dosagemUnica?: string | undefined;

@@ -61,7 +61,10 @@ const camposBusca = (p: ProdutoCafe) => [
   p.ingrediente,
   p.fornecedor,
   p.grupo,
+  p.linha,
+  p.sublinha,
   p.familia,
+  p.categoriaOriginal,
   p.funcao,
 ];
 
@@ -69,12 +72,33 @@ function PaginaCafe() {
   const programa = usePrograma();
   const [termo, setTermo] = useState("");
   const [termos, setTermos] = useState<string[]>([]);
+  const [grupo, setGrupo] = useState("todos");
   const [familia, setFamilia] = useState("todos");
   const [fornecedor, setFornecedor] = useState("todos");
   const [estagio, setEstagio] = useState("todos");
 
-  const familias = useMemo(() => unicos(programa.cafe.map((p) => p.familia)), [programa]);
+  const grupos = useMemo(() => unicos(programa.cafe.map((p) => p.grupo)), [programa]);
+  const familias = useMemo(
+    () =>
+      unicos(
+        programa.cafe
+          .filter((p) => grupo === "todos" || p.grupo === grupo)
+          .map((p) => p.familia),
+      ),
+    [programa, grupo],
+  );
   const fornecedores = useMemo(() => unicos(programa.cafe.map((p) => p.fornecedor)), [programa]);
+
+  function aoMudarGrupo(novoGrupo: string) {
+    setGrupo(novoGrupo);
+    if (
+      novoGrupo !== "todos" &&
+      familia !== "todos" &&
+      !programa.cafe.some((p) => p.grupo === novoGrupo && p.familia === familia)
+    ) {
+      setFamilia("todos");
+    }
+  }
 
   // Termos confirmados (chips) + o que ainda está sendo digitado
   const termosBusca = useMemo(() => termosEfetivos(termos, termo), [termos, termo]);
@@ -84,11 +108,12 @@ function PaginaCafe() {
     () =>
       programa.cafe.filter(
         (p) =>
+          (grupo === "todos" || p.grupo === grupo) &&
           (familia === "todos" || p.familia === familia) &&
           (fornecedor === "todos" || p.fornecedor === fornecedor) &&
           (estagio === "todos" || (Boolean(p.dosagens[estagio]) && p.dosagens[estagio] !== "NA")),
       ),
-    [familia, fornecedor, estagio, programa],
+    [grupo, familia, fornecedor, estagio, programa],
   );
 
   // Encontra o produto se QUALQUER um dos termos casar
@@ -115,6 +140,8 @@ function PaginaCafe() {
         ingrediente: p.ingrediente,
         fornecedor: p.fornecedor,
         grupo: p.grupo,
+        linha: p.linha,
+        sublinha: p.sublinha,
         familia: p.familia,
         dosagens: p.dosagens,
         funcao: p.funcao,
@@ -142,6 +169,7 @@ function PaginaCafe() {
           total={programa.cafe.length}
           exibidos={lista.length}
           filtros={[
+            { id: "grupo", rotulo: "Grupo", opcoes: grupos, valor: grupo, onChange: aoMudarGrupo },
             { id: "familia", rotulo: "Família", opcoes: familias, valor: familia, onChange: setFamilia },
             {
               id: "fornecedor",
@@ -165,6 +193,7 @@ function PaginaCafe() {
             onLimpar={() => {
               setTermo("");
               setTermos([]);
+              setGrupo("todos");
               setFamilia("todos");
               setFornecedor("todos");
               setEstagio("todos");
@@ -241,8 +270,8 @@ function Ficha({ produto: p }: { produto: ProdutoCafe }) {
         {p.instrucoes && <Campo rotulo="Instruções de aplicação">{p.instrucoes}</Campo>}
 
         <div className="flex flex-wrap gap-2">
-          {p.grupo && <Badge variant="secondary" className="max-w-full break-words whitespace-normal text-left">{p.grupo}</Badge>}
-          {p.familia && <Badge variant="outline" className="border-blue-500/30 text-blue-400 max-w-full break-words whitespace-normal text-left">{p.familia}</Badge>}
+          {p.grupo && <Badge variant="secondary" className="max-w-full break-words [overflow-wrap:anywhere] whitespace-normal text-left">{p.grupo}</Badge>}
+          {p.familia && <Badge variant="outline" className="border-blue-500/30 text-blue-400 max-w-full break-words [overflow-wrap:anywhere] whitespace-normal text-left">{p.familia}</Badge>}
           <Carencia dias={p.carencia} />
         </div>
 
@@ -253,6 +282,8 @@ function Ficha({ produto: p }: { produto: ProdutoCafe }) {
             ingrediente: p.ingrediente,
             fornecedor: p.fornecedor,
             grupo: p.grupo,
+            linha: p.linha,
+            sublinha: p.sublinha,
             familia: p.familia,
             dosagens: p.dosagens,
             funcao: p.funcao,

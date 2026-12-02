@@ -62,6 +62,7 @@ export function exportarResultadosExcel(itens: ItemExportavel[], ctx: ContextoEx
     }
   }
   const temDosagemUnica = itens.some((i) => Boolean(i.dosagemUnica));
+  const temLinhaSublinha = itens.some((i) => Boolean(i.linha || i.sublinha));
   const temTermos = ctx.termos.length > 0;
 
   const linhas = itens.map((i) => {
@@ -71,6 +72,9 @@ export function exportarResultadosExcel(itens: ItemExportavel[], ctx: ContextoEx
       "Ingrediente Ativo / Composição": limpar(i.ingrediente),
       Fornecedor: limpar(i.fornecedor),
       Grupo: limpar(i.grupo),
+      ...(temLinhaSublinha
+        ? { Linha: limpar(i.linha), Sublinha: limpar(i.sublinha) }
+        : {}),
       "Família": limpar(i.familia),
     };
 

@@ -1,15 +1,16 @@
 import * as XLSX from "xlsx";
+import {
+  classificarPorEquivalencia,
+  limparTextoPlanilha,
+  normalizarTextoFamilia,
+  parsearFamiliaPonto,
+} from "./familia-classificador";
 import type { JanelaCalendario, Nutriente, ProgramaData } from "./programa-store";
 
 export type FamiliasComplementares = Record<string, string>;
-const texto = (value: unknown): string => String(value ?? "").trim();
-const normalizar = (value: string): string =>
-  value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
+const texto = (value: unknown): string => limparTextoPlanilha(value);
+const normalizar = (value: string): string => normalizarTextoFamilia(value);
+
 export function chaveFamilia(produto: string, fornecedor: string): string {
   return `${normalizar(produto)}|${normalizar(fornecedor)}`;
 }
@@ -97,7 +98,7 @@ export function importarProgramaExcel(
     produto: coluna(hc, "Produto"),
     ingrediente: coluna(hc, "Ingrediente Ativo"),
     fornecedor: coluna(hc, "Fornecedor"),
-    familia: coluna(hc, hc.some((h) => normalizar(h) === "familia") ? "Família" : "Grupo"),
+    categoriaOriginal: coluna(hc, hc.some((h) => normalizar(h) === "familia") ? "Família" : "Grupo"),
     instrucoes: coluna(hc, "Instruções de Uso"),
     funcao: coluna(hc, "Função / Composição"),
     carencia: coluna(hc, "Intervalo de Segurança", true),
@@ -120,14 +121,25 @@ export function importarProgramaExcel(
     ) as Record<keyof typeof camposCafe, string>;
     const unidadeFormacao = row[unidades[0]!] || "";
     const unidadeProducao = row[unidades[1]!] || "";
+    const chave = "cafe|" + chaveFamilia(campos.produto, campos.fornecedor);
+    const classificacao =
+      parsearFamiliaPonto(familias[chave] || "") ||
+      parsearFamiliaPonto(campos.categoriaOriginal) ||
+      classificarPorEquivalencia({
+        catalogo: "cafe",
+        produto: campos.produto,
+        categoriaOriginal: campos.categoriaOriginal,
+        funcao: campos.funcao,
+        ingrediente: campos.ingrediente,
+      });
     return [
       {
         id: `cafe-${i + 2}`,
         ...campos,
-        familia:
-          campos.familia ||
-          familias["cafe|" + chaveFamilia(campos.produto, campos.fornecedor)] ||
-          "",
+        grupo: classificacao.grupo,
+        linha: classificacao.linha,
+        sublinha: classificacao.sublinha,
+        familia: classificacao.familia,
         dosagens: Object.fromEntries(
           estagios.map(([nome, col], n) => [
             nome,
@@ -143,7 +155,7 @@ export function importarProgramaExcel(
   const camposMilho = {
     produto: coluna(hm, "Produto"),
     fornecedor: coluna(hm, "Fornecedor"),
-    grupo: coluna(hm, "Grupo", true),
+    categoriaOriginal: coluna(hm, "Grupo", true),
     cultura: coluna(hm, "Cultura", true),
     dosagem: coluna(hm, "Dosagem recomendada"),
     instrucoes: coluna(hm, "Instruções de Uso", true),
@@ -158,14 +170,28 @@ export function importarProgramaExcel(
     const campos = Object.fromEntries(
       Object.entries(camposMilho).map(([key, col]) => [key, row[col] || ""]),
     ) as Record<keyof typeof camposMilho, string>;
+    const famPlan = familiaMilho >= 0 ? row[familiaMilho] || "" : "";
+    const chave = "ms|" + chaveFamilia(campos.produto, campos.fornecedor);
+    const classificacao =
+      parsearFamiliaPonto(famPlan) ||
+      parsearFamiliaPonto(familias[chave] || "") ||
+      parsearFamiliaPonto(campos.categoriaOriginal) ||
+      classificarPorEquivalencia({
+        catalogo: "ms",
+        produto: campos.produto,
+        categoriaOriginal: campos.categoriaOriginal,
+        funcao: campos.funcao,
+        ingrediente: campos.composicao,
+        cultura: campos.cultura,
+      });
     return [
       {
         id: `ms-${i + 2}`,
         ...campos,
-        familia:
-          row[familiaMilho] ||
-          familias["ms|" + chaveFamilia(campos.produto, campos.fornecedor)] ||
-          campos.grupo,
+        grupo: classificacao.grupo,
+        linha: classificacao.linha,
+        sublinha: classificacao.sublinha,
+        familia: classificacao.familia,
       },
     ];
   });

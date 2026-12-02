@@ -9,17 +9,31 @@ const encode = (source) => `data:text/javascript;base64,${Buffer.from(source).to
 const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const oficial = json("../src/data/programa2026.json");
 const familias = json("../src/data/familias-complementares.json");
+const familiasComerciais = json("../src/data/familias-comerciais.json");
+
 function moduleUrl(name, imports = {}) {
   let source = stripTypeScriptTypes(
     readFileSync(new URL(`../src/lib/${name}.ts`, import.meta.url), "utf8"),
   );
-  for (const [name, url] of Object.entries(imports))
-    source = source.replaceAll(JSON.stringify(name), JSON.stringify(url));
+  for (const [spec, url] of Object.entries(imports))
+    source = source.replaceAll(JSON.stringify(spec), JSON.stringify(url));
   return encode(source);
 }
-const parserUrl = moduleUrl("programa-import", { xlsx: import.meta.resolve("xlsx") });
+
+const classificadorUrl = moduleUrl("familia-classificador");
+const parserUrl = moduleUrl("programa-import", {
+  xlsx: import.meta.resolve("xlsx"),
+  "./familia-classificador": classificadorUrl,
+});
+const familiasImportUrl = moduleUrl("familias-import", {
+  xlsx: import.meta.resolve("xlsx"),
+  "./familia-classificador": classificadorUrl,
+});
 const schemaUrl = moduleUrl("programa-schema", { zod: import.meta.resolve("zod") });
+
+const { limparTextoPlanilha, normalizarTextoFamilia } = await import(classificadorUrl);
 const { importarProgramaExcel, formatarDosagem } = await import(parserUrl);
+const { importarFamiliasComerciaisExcel } = await import(familiasImportUrl);
 const { programaSchema } = await import(schemaUrl);
 const { lerArquivoPrograma } = await import(
   moduleUrl("programa-file", {
@@ -29,10 +43,13 @@ const { lerArquivoPrograma } = await import(
     "@/data/familias-complementares.json": encode(`export default ${JSON.stringify(familias)}`),
   })
 );
+
 const bytes = readFileSync(new URL("../Programa de Uso Geral.xlsx", import.meta.url));
+const bytesFamilias = readFileSync(new URL("../Família Comercial Insumos.xlsx", import.meta.url));
 const workbook = () => XLSX.read(bytes, { type: "buffer" });
+const workbookFamilias = () => XLSX.read(bytesFamilias, { type: "buffer" });
 const programa = importarProgramaExcel(workbook(), familias);
-const trim = (value) => String(value ?? "").trim();
+const trim = (value) => limparTextoPlanilha(value);
 
 test("base incorporada corresponde à planilha atual, com todas as tabelas", () => {
   assert.equal(oficial.hashFonte, createHash("sha256").update(bytes).digest("hex"));
@@ -46,12 +63,12 @@ test("base incorporada corresponde à planilha atual, com todas as tabelas", () 
       programa.calendarioAdulto.length,
       programa.calendarioFormacao.length,
     ],
-    [473, 522, 5, 8, 3],
+    [483, 522, 5, 8, 3],
   );
   assert.equal(programaSchema.safeParse(oficial).success, true);
 });
 
-test("todos os campos dos catálogos conferem com as células da fonte", () => {
+test("todos os campos dos catálogos conferem com as células da fonte e possuem família padronizada", () => {
   const w = workbook();
   for (const [name, key, fields] of [
     [
@@ -61,6 +78,7 @@ test("todos os campos dos catálogos conferem com as células da fonte", () => {
         produto: 0,
         ingrediente: 1,
         fornecedor: 2,
+        categoriaOriginal: 3,
         unidadeFormacao: 7,
         unidadeProducao: 10,
         instrucoes: 11,
@@ -74,7 +92,7 @@ test("todos os campos dos catálogos conferem com as células da fonte", () => {
       {
         produto: 0,
         fornecedor: 1,
-        grupo: 2,
+        categoriaOriginal: 2,
         cultura: 3,
         dosagem: 4,
         instrucoes: 5,
@@ -91,8 +109,57 @@ test("todos os campos dos catálogos conferem com as células da fonte", () => {
     rows.forEach((row, i) => {
       for (const [field, col] of Object.entries(fields))
         assert.equal(programa[key][i][field], trim(row[col]), `${name} linha ${i + 2}, ${field}`);
-      if (name === "Café" && trim(row[3])) assert.equal(programa[key][i].familia, trim(row[3]));
+      const item = programa[key][i];
+      assert.ok(item.grupo, `${name} linha ${i + 2} sem grupo`);
+      assert.ok(item.linha, `${name} linha ${i + 2} sem linha`);
+      assert.ok(item.sublinha, `${name} linha ${i + 2} sem sublinha`);
+      assert.equal(
+        item.familia,
+        `${item.grupo}.${item.linha}.${item.sublinha}`,
+        `${name} linha ${i + 2} família fora do padrão Grupo.Linha.Sublinha`,
+      );
     });
+  }
+});
+
+test("catálogo de famílias comerciais corresponde à planilha Família Comercial Insumos.xlsx", () => {
+  const hashEsperado = createHash("sha256").update(bytesFamilias).digest("hex");
+  assert.equal(familiasComerciais.hashFonte, hashEsperado);
+
+  const { catalogo } = importarFamiliasComerciaisExcel(workbookFamilias(), oficial, {
+    arquivoFonte: "Família Comercial Insumos.xlsx",
+    hashFonte: hashEsperado,
+  });
+  assert.equal(familiasComerciais.totalItens, 5144);
+  assert.equal(catalogo.totalItens, 5144);
+  assert.equal(familiasComerciais.totalGrupos, catalogo.totalGrupos);
+  assert.equal(familiasComerciais.totalFamilias, catalogo.totalFamilias);
+  assert.deepEqual(familiasComerciais.grupos, catalogo.grupos);
+
+  const cafeIds = new Set(oficial.cafe.map((p) => p.id));
+  const msIds = new Set(oficial.milhoSoja.map((p) => p.id));
+  const familiasNorm = new Set();
+
+  for (const g of familiasComerciais.grupos) {
+    assert.ok(g.grupo);
+    for (const l of g.linhas) {
+      assert.ok(l.linha);
+      for (const s of l.sublinhas) {
+        assert.ok(s.sublinha);
+        assert.equal(s.familia, `${g.grupo}.${l.linha}.${s.sublinha}`);
+        const fn = normalizarTextoFamilia(s.familia);
+        assert.equal(familiasNorm.has(fn), false, `Colisão normalizada de família: ${s.familia}`);
+        familiasNorm.add(fn);
+        for (const id of s.cafeIds) assert.ok(cafeIds.has(id), `cafeId inválido: ${id}`);
+        for (const id of s.milhoSojaIds) assert.ok(msIds.has(id), `milhoSojaId inválido: ${id}`);
+        for (const item of s.itens) {
+          assert.equal(item.grupo, g.grupo);
+          assert.equal(item.linha, l.linha);
+          assert.equal(item.sublinha, s.sublinha);
+          assert.equal(item.familia, s.familia);
+        }
+      }
+    }
   }
 });
 
@@ -217,7 +284,7 @@ test("cache antigo ou incompleto não sobrepõe a planilha oficial e não é apa
   assert.equal(store.obterProgramaAtual().hashFonte, oficial.hashFonte);
   assert.equal(values.get(key), old);
   values.set(key, JSON.stringify({ cafe: [], versaoBase: oficial.hashFonte }));
-  assert.equal(store.obterProgramaAtual().cafe.length, 473);
+  assert.equal(store.obterProgramaAtual().cafe.length, 483);
   assert.strictEqual(store.obterProgramaAtual(), store.obterProgramaAtual());
 });
 
@@ -231,7 +298,7 @@ test("importação atualiza snapshot, emite evento, persiste e restaura a base o
   assert.equal(notified, 1);
   assert.equal(store.obterProgramaAtual().cafe[0].produto, "Produto atualizado no teste");
   assert.strictEqual(store.obterProgramaAtual(), store.obterProgramaAtual());
-  assert.equal(store.obterHistoricoVersoes()[0].totalCafe, 473);
+  assert.equal(store.obterHistoricoVersoes()[0].totalCafe, 483);
   store.restaurarProgramaPadrao();
   assert.equal(notified, 2);
   assert.equal(store.obterProgramaAtual().hashFonte, oficial.hashFonte);

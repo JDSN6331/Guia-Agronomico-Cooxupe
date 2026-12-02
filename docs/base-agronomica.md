@@ -1,30 +1,38 @@
 # Atualização da base agronômica
 
-A fonte oficial é `Programa de Uso Geral.xlsx`, na raiz do projeto. O arquivo
-`Programa de uso 2026.xlsx` é antigo e não participa da geração.
+As fontes oficiais são `Programa de Uso Geral.xlsx` (catálogos técnicos, nutrientes e
+calendários) e `Família Comercial Insumos.xlsx` (hierarquia oficial de famílias comerciais em
+`Grupo > Linha > Sublinha` e portfólio de itens comerciais), ambas na raiz do projeto.
+O arquivo `Programa de uso 2026.xlsx` é antigo e não participa da geração.
 
-O Guia consulta `src/data/programa2026.json`, gerado a partir da fonte oficial.
+O Guia consulta `src/data/programa2026.json`, `src/data/familias-comerciais.json` e
+`src/data/familias-complementares.json`, gerados a partir das fontes oficiais.
 `npm run dev`, `npm run build` e `npm run build:dev` executam essa geração antes
-de iniciar o Vite. Assim, uma nova publicação incorpora o Excel presente no projeto.
+de iniciar o Vite. Assim, uma nova publicação incorpora as planilhas presentes no projeto.
 O servidor já publicado não monitora arquivos Excel no computador do administrador.
 
 ## Atualizar para todos os usuários
 
-1. Substitua `Programa de Uso Geral.xlsx` pelo arquivo completo atualizado.
-2. Execute `npm run atualizar:programa` para gerar a base e ver as quantidades importadas.
+1. Substitua `Programa de Uso Geral.xlsx` e/ou `Família Comercial Insumos.xlsx` pelos arquivos atualizados.
+2. Execute `npm run atualizar:programa` para gerar as bases e ver as quantidades importadas.
 3. Execute `npm run verificar:programa` e `npm run test:programa` para conferir a integração.
 4. Execute `npm run build` e publique a nova versão pelos procedimentos habituais do projeto.
 
 Se o servidor de desenvolvimento já estiver aberto, reinicie `npm run dev` após
-substituir a planilha. A geração utiliza Node.js com `stripTypeScriptTypes`
+substituir as planilhas. A geração utiliza Node.js com `stripTypeScriptTypes`
 (Node 22.13 ou mais recente; o projeto já utiliza esse recurso nos testes).
 
 ## Conteúdo importado
 
-- **Café:** produtos, ingredientes, fornecedores, famílias, cinco estágios de dosagem,
+- **Café:** produtos, ingredientes, fornecedores, classificação comercial (`grupo`, `linha`,
+  `sublinha`, `familia`), categoria original (`categoriaOriginal`), cinco estágios de dosagem,
   unidades, instruções, função/composição e intervalo de segurança.
-- **Milho e Soja:** produtos, fornecedores, grupos, culturas, dosagens, instruções,
-  função, composição e intervalo de segurança.
+- **Milho e Soja:** produtos, fornecedores, classificação comercial (`grupo`, `linha`,
+  `sublinha`, `familia`), categoria original (`categoriaOriginal`), culturas, dosagens,
+  instruções, função, composição e intervalo de segurança.
+- **Família Comercial Insumos (`aba Insumos`):** árvore completa `Grupo > Linha > Sublinha`
+  com todos os itens comerciais, fornecedores, culturas/dosagens/janelas de aplicação e
+  vínculos para as fichas técnicas de Café e Milho/Soja em `src/data/familias-comerciais.json`.
 - **Nutrientes Individuais:** grupos e produtos associados.
 - **Tratamento Café Adulto:** as oito janelas da aba consolidada, com as categorias,
   produtos e condições escritas nos títulos. As abas individuais são versões
@@ -34,10 +42,11 @@ substituir a planilha. A geração utiliza Node.js com `stripTypeScriptTypes`
 `Base Linha Foliar` não é um catálogo consumido pelas telas atuais. A geração não
 inventa doses nem produtos a partir dessa aba. `Itens.xlsx` não é lido pelo gerador.
 
-`src/data/familias-complementares.json` preserva as classificações já existentes no
-Guia, associadas por catálogo, nome de produto e fornecedor. São usadas apenas
-quando a família não está informada na fonte. Uma família preenchida no Excel
-sempre tem prioridade. Esse complemento não fornece doses nem instruções.
+`src/data/familias-complementares.json` é gerado automaticamente a partir do cruzamento entre
+`Programa de Uso Geral.xlsx` e `Família Comercial Insumos.xlsx`, permitindo que uploads locais
+de `Programa de Uso Geral.xlsx` no navegador classifiquem os produtos no mesmo padrão
+`Grupo.Linha.Sublinha` (com classificação por equivalência para referências fora do portfólio
+comercial). Esse complemento não fornece doses nem instruções.
 
 Números e faixas de dosagem recebem a unidade da coluna correspondente. Doses
 que já contêm unidades ou instruções são mantidas. Campos vazios continuam vazios;

@@ -52,7 +52,10 @@ const camposBusca = (p: ProdutoMilhoSoja) => [
   p.produto,
   p.fornecedor,
   p.grupo,
+  p.linha,
+  p.sublinha,
   p.familia,
+  p.categoriaOriginal,
   p.cultura,
   p.funcao,
   p.composicao,
@@ -62,13 +65,34 @@ function PaginaMilhoSoja() {
   const programa = usePrograma();
   const [termo, setTermo] = useState("");
   const [termos, setTermos] = useState<string[]>([]);
+  const [grupo, setGrupo] = useState("todos");
   const [familia, setFamilia] = useState("todos");
   const [fornecedor, setFornecedor] = useState("todos");
   const [cultura, setCultura] = useState("todos");
 
-  const familias = useMemo(() => unicos(programa.milhoSoja.map((p) => p.familia)), [programa]);
+  const grupos = useMemo(() => unicos(programa.milhoSoja.map((p) => p.grupo)), [programa]);
+  const familias = useMemo(
+    () =>
+      unicos(
+        programa.milhoSoja
+          .filter((p) => grupo === "todos" || p.grupo === grupo)
+          .map((p) => p.familia),
+      ),
+    [programa, grupo],
+  );
   const fornecedores = useMemo(() => unicos(programa.milhoSoja.map((p) => p.fornecedor)), [programa]);
   const culturas = useMemo(() => unicos(programa.milhoSoja.map((p) => p.cultura)), [programa]);
+
+  function aoMudarGrupo(novoGrupo: string) {
+    setGrupo(novoGrupo);
+    if (
+      novoGrupo !== "todos" &&
+      familia !== "todos" &&
+      !programa.milhoSoja.some((p) => p.grupo === novoGrupo && p.familia === familia)
+    ) {
+      setFamilia("todos");
+    }
+  }
 
   // Termos confirmados (chips) + o que ainda está sendo digitado
   const termosBusca = useMemo(() => termosEfetivos(termos, termo), [termos, termo]);
@@ -78,11 +102,12 @@ function PaginaMilhoSoja() {
     () =>
       programa.milhoSoja.filter(
         (p) =>
+          (grupo === "todos" || p.grupo === grupo) &&
           (familia === "todos" || p.familia === familia) &&
           (fornecedor === "todos" || p.fornecedor === fornecedor) &&
           (cultura === "todos" || p.cultura === cultura),
       ),
-    [familia, fornecedor, cultura, programa],
+    [grupo, familia, fornecedor, cultura, programa],
   );
 
   // Encontra o produto se QUALQUER um dos termos casar
@@ -109,6 +134,8 @@ function PaginaMilhoSoja() {
         ingrediente: p.composicao,
         fornecedor: p.fornecedor,
         grupo: p.grupo,
+        linha: p.linha,
+        sublinha: p.sublinha,
         familia: p.familia,
         dosagemUnica: p.dosagem,
         funcao: p.funcao,
@@ -136,6 +163,7 @@ function PaginaMilhoSoja() {
           total={programa.milhoSoja.length}
           exibidos={lista.length}
           filtros={[
+            { id: "grupo", rotulo: "Grupo", opcoes: grupos, valor: grupo, onChange: aoMudarGrupo },
             { id: "familia", rotulo: "Família", opcoes: familias, valor: familia, onChange: setFamilia },
             {
               id: "cultura",
@@ -159,6 +187,7 @@ function PaginaMilhoSoja() {
             onLimpar={() => {
               setTermo("");
               setTermos([]);
+              setGrupo("todos");
               setFamilia("todos");
               setFornecedor("todos");
               setCultura("todos");
@@ -203,8 +232,8 @@ function Ficha({ produto: p }: { produto: ProdutoMilhoSoja }) {
         {p.funcao && <Campo rotulo="Função">{p.funcao}</Campo>}
         {p.instrucoes && <Campo rotulo="Instruções de aplicação">{p.instrucoes}</Campo>}
         <div className="flex flex-wrap gap-2">
-          {p.grupo && <Badge variant="secondary" className="max-w-full break-words whitespace-normal text-left">{p.grupo}</Badge>}
-          {p.familia && <Badge variant="outline" className="border-blue-500/30 text-blue-400 max-w-full break-words whitespace-normal text-left">{p.familia}</Badge>}
+          {p.grupo && <Badge variant="secondary" className="max-w-full break-words [overflow-wrap:anywhere] whitespace-normal text-left">{p.grupo}</Badge>}
+          {p.familia && <Badge variant="outline" className="border-blue-500/30 text-blue-400 max-w-full break-words [overflow-wrap:anywhere] whitespace-normal text-left">{p.familia}</Badge>}
           {p.cultura && <Badge variant="outline" className="max-w-full break-words whitespace-normal text-left">{p.cultura}</Badge>}
           <Carencia dias={p.carencia} />
         </div>
@@ -216,6 +245,8 @@ function Ficha({ produto: p }: { produto: ProdutoMilhoSoja }) {
             ingrediente: p.composicao,
             fornecedor: p.fornecedor,
             grupo: p.grupo,
+            linha: p.linha,
+            sublinha: p.sublinha,
             familia: p.familia,
             dosagemUnica: p.dosagem,
             funcao: p.funcao,

@@ -4,42 +4,103 @@ import { stripTypeScriptTypes } from "node:module";
 import XLSX from "xlsx";
 
 const root = new URL("../", import.meta.url);
-async function carregar(nome, dependencia) {
-  const source = stripTypeScriptTypes(
+const moduleCache = new Map();
+
+async function carregar(nome, substituciones = {}) {
+  if (moduleCache.has(nome)) return moduleCache.get(nome);
+  let source = stripTypeScriptTypes(
     await readFile(new URL(`src/lib/${nome}.ts`, root), "utf8"),
-  ).replace(`"${dependencia}"`, JSON.stringify(import.meta.resolve(dependencia)));
-  return import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`);
+  );
+  for (const [spec, resolved] of Object.entries(substituciones)) {
+    source = source.replaceAll(JSON.stringify(spec), JSON.stringify(resolved));
+  }
+  const url = `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
+  moduleCache.set(nome, url);
+  return url;
 }
-const { importarProgramaExcel } = await carregar("programa-import", "xlsx");
-const { programaSchema } = await carregar("programa-schema", "zod");
+
+const classificadorUrl = await carregar("familia-classificador");
+const programaImportUrl = await carregar("programa-import", {
+  xlsx: import.meta.resolve("xlsx"),
+  "./familia-classificador": classificadorUrl,
+});
+const familiasImportUrl = await carregar("familias-import", {
+  xlsx: import.meta.resolve("xlsx"),
+  "./familia-classificador": classificadorUrl,
+});
+const schemaUrl = await carregar("programa-schema", {
+  zod: import.meta.resolve("zod"),
+});
+
+const { importarProgramaExcel } = await import(programaImportUrl);
+const { importarFamiliasComerciaisExcel } = await import(familiasImportUrl);
+const { programaSchema } = await import(schemaUrl);
+
 const arquivoFonte = "Programa de Uso Geral.xlsx";
-const bytes = await readFile(new URL(arquivoFonte, root));
-const hashFonte = createHash("sha256").update(bytes).digest("hex");
-const workbook = XLSX.read(bytes, { type: "buffer" });
-const familias = JSON.parse(
-  await readFile(new URL("src/data/familias-complementares.json", root), "utf8"),
-);
-const programa = importarProgramaExcel(workbook, familias);
-const modified = workbook.Props?.ModifiedDate;
-const atualizadoEm =
-  modified && !Number.isNaN(new Date(modified).getTime())
+const arquivoFamilias = "Família Comercial Insumos.xlsx";
+
+const [bytesPrograma, bytesFamilias] = await Promise.all([
+  readFile(new URL(arquivoFonte, root)),
+  readFile(new URL(arquivoFamilias, root)),
+]);
+
+const hashFonte = createHash("sha256").update(bytesPrograma).digest("hex");
+const hashFamilias = createHash("sha256").update(bytesFamilias).digest("hex");
+
+const workbookPrograma = XLSX.read(bytesPrograma, { type: "buffer" });
+const workbookFamilias = XLSX.read(bytesFamilias, { type: "buffer" });
+
+const dataModificacao = (wb) => {
+  const modified = wb.Props?.ModifiedDate;
+  return modified && !Number.isNaN(new Date(modified).getTime())
     ? new Date(modified).toISOString()
     : undefined;
-const data = programaSchema.parse({
+};
+
+const baseInicial = importarProgramaExcel(workbookPrograma, {});
+const { mapaComplementar } = importarFamiliasComerciaisExcel(workbookFamilias, baseInicial);
+const programa = importarProgramaExcel(workbookPrograma, mapaComplementar);
+const atualizadoEm = dataModificacao(workbookPrograma);
+
+const dataPrograma = programaSchema.parse({
   versao: `Geral ${hashFonte.slice(0, 12)} (Oficial)`,
   ...(atualizadoEm ? { atualizadoEm } : {}),
   arquivoFonte,
   hashFonte,
   ...programa,
 });
-const destino = new URL("src/data/programa2026.json", root);
-const output = JSON.stringify(data, null, 2) + "\n";
-if (process.argv.includes("--check")) {
-  if ((await readFile(destino, "utf8")) !== output)
-    throw new Error("A base está desatualizada. Execute npm run atualizar:programa.");
-} else if ((await readFile(destino, "utf8").catch(() => "")) !== output) {
-  await writeFile(destino, output);
+
+const atualizadoEmFamilias = dataModificacao(workbookFamilias);
+const { catalogo: catalogoFamilias } = importarFamiliasComerciaisExcel(
+  workbookFamilias,
+  dataPrograma,
+  {
+    arquivoFonte: arquivoFamilias,
+    hashFonte: hashFamilias,
+    ...(atualizadoEmFamilias ? { atualizadoEm: atualizadoEmFamilias } : {}),
+  },
+);
+
+const saidas = [
+  [new URL("src/data/familias-complementares.json", root), JSON.stringify(mapaComplementar, null, 2) + "\n"],
+  [new URL("src/data/programa2026.json", root), JSON.stringify(dataPrograma, null, 2) + "\n"],
+  [new URL("src/data/familias-comerciais.json", root), JSON.stringify(catalogoFamilias, null, 2) + "\n"],
+];
+
+const check = process.argv.includes("--check");
+for (const [destino, output] of saidas) {
+  const atual = await readFile(destino, "utf8").catch(() => "");
+  if (check) {
+    if (atual !== output)
+      throw new Error(`A base ${destino.pathname.split("/").pop()} está desatualizada. Execute npm run atualizar:programa.`);
+  } else if (atual !== output) {
+    await writeFile(destino, output);
+  }
 }
+
 console.log(
   `${arquivoFonte}: ${programa.cafe.length} produtos de café, ${programa.milhoSoja.length} de milho/soja, ${programa.nutrientes.length} nutrientes e ${programa.calendarioAdulto.length + programa.calendarioFormacao.length} janelas. SHA-256: ${hashFonte}`,
+);
+console.log(
+  `${arquivoFamilias}: ${catalogoFamilias.totalItens} itens em ${catalogoFamilias.totalFamilias} famílias (${catalogoFamilias.totalGrupos} grupos, ${catalogoFamilias.totalLinhas} linhas). SHA-256: ${hashFamilias}`,
 );

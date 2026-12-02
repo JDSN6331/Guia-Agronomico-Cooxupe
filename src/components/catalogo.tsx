@@ -361,8 +361,8 @@ export function FichaCompleta({
   return (
     <div className="space-y-4 pt-2 min-w-0">
       <div className="flex flex-wrap gap-2">
-        {p.grupo && <Badge variant="secondary" className="max-w-full break-words whitespace-normal text-left">{p.grupo}</Badge>}
-        {p.familia && <Badge variant="outline" className="border-blue-500/30 text-blue-400 max-w-full break-words whitespace-normal text-left">{p.familia}</Badge>}
+        {p.grupo && <Badge variant="secondary" className="max-w-full break-words [overflow-wrap:anywhere] whitespace-normal text-left">{p.grupo}</Badge>}
+        {p.familia && <Badge variant="outline" className="border-blue-500/30 text-blue-400 max-w-full break-words [overflow-wrap:anywhere] whitespace-normal text-left">{p.familia}</Badge>}
         {p.cultura && <Badge variant="outline" className="max-w-full break-words whitespace-normal text-left">{p.cultura}</Badge>}
         {p.carencia && <Carencia dias={p.carencia} />}
       </div>

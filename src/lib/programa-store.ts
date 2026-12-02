@@ -7,7 +7,10 @@ export type ProdutoCafe = {
   ingrediente?: string | undefined;
   fornecedor?: string | undefined;
   grupo?: string | undefined;
+  linha?: string | undefined;
+  sublinha?: string | undefined;
   familia?: string | undefined;
+  categoriaOriginal?: string | undefined;
   dosagens: Record<string, string>;
   unidadeFormacao?: string | undefined;
   unidadeProducao?: string | undefined;
@@ -21,7 +24,10 @@ export type ProdutoMilhoSoja = {
   produto: string;
   fornecedor?: string | undefined;
   grupo?: string | undefined;
+  linha?: string | undefined;
+  sublinha?: string | undefined;
   familia?: string | undefined;
+  categoriaOriginal?: string | undefined;
   cultura?: string | undefined;
   dosagem?: string | undefined;
   instrucoes?: string | undefined;

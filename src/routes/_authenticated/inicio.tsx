@@ -1,7 +1,9 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { ArrowRight, Gauge, Layers, TriangleAlert } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import catalogoFamiliasJson from "@/data/familias-comerciais.json";
 import { unicos } from "@/data/programa";
+import type { CatalogoFamiliasComerciais } from "@/lib/familias-import";
 import { usePrograma } from "@/lib/use-programa";
 import { useAuth } from "@/lib/auth";
 import { APP } from "@/lib/app-config";
@@ -87,7 +89,12 @@ function Inicio() {
     ...programa.milhoSoja.map((p) => p.fornecedor),
   ].filter(Boolean)).length;
 
+  const catalogoFamilias = catalogoFamiliasJson as CatalogoFamiliasComerciais;
+  const familiasOficiais = catalogoFamilias.grupos.flatMap((g) =>
+    g.linhas.flatMap((l) => l.sublinhas.map((s) => s.familia)),
+  );
   const familias = unicos([
+    ...familiasOficiais,
     ...programa.cafe.map((p) => p.familia),
     ...programa.milhoSoja.map((p) => p.familia),
   ].filter(Boolean)).length;
