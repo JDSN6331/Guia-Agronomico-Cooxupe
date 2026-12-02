@@ -118,7 +118,11 @@ function Linha({ janelas, termo }: { janelas: JanelaCalendario[]; termo: string 
                   <p className="text-sm font-semibold leading-snug">{c.categoria}</p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {c.produtos.map((p) => (
-                      <Badge key={p} variant="outline" className="font-normal">
+                      <Badge
+                        key={p}
+                        variant="outline"
+                        className="font-normal max-w-full whitespace-normal break-words text-left h-auto py-0.5"
+                      >
                         {p}
                       </Badge>
                     ))}

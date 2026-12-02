@@ -133,20 +133,20 @@ export function MobileNav() {
             {/* Puxador superior visual */}
             <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-border" />
 
-            <div className="flex items-center justify-between pb-4 border-b border-border">
-              <div className="flex items-center gap-3">
-                <div className="grid size-10 place-items-center rounded-full bg-[#133d25] text-gold font-bold text-sm shadow-md">
+            <div className="flex items-center justify-between gap-2 pb-4 border-b border-border">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="grid size-10 shrink-0 place-items-center rounded-full bg-[#133d25] text-gold font-bold text-sm shadow-md">
                   {nome.substring(0, 2).toUpperCase()}
                 </div>
-                <div>
-                  <p className="font-semibold text-sm leading-tight">{nome}</p>
-                  <p className="text-xs text-muted-foreground">{user?.email}</p>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-sm leading-tight truncate">{nome}</p>
+                  <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
                 </div>
               </div>
 
               <button
                 onClick={() => setSheetAberto(false)}
-                className="grid size-8 place-items-center rounded-full bg-accent text-accent-foreground"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground"
               >
                 <X size={18} />
               </button>

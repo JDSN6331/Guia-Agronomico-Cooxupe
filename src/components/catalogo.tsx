@@ -221,7 +221,7 @@ export function BarraFiltros({
       {aberto && filtros.length > 0 && (
         <div className="mt-3 grid gap-3 border-t border-border dark:border-[#194b30]/40 pt-3 sm:grid-cols-2 lg:grid-cols-4">
           {filtros.map((f) => (
-            <div key={f.id} className="space-y-1.5">
+            <div key={f.id} className="space-y-1.5 min-w-0">
               <label className="text-[11px] font-bold tracking-wide uppercase text-[#1c5c36] dark:text-gold/80">{f.rotulo}</label>
               <Select value={f.valor} onValueChange={f.onChange}>
                 <SelectTrigger className="w-full bg-background border-border text-foreground dark:bg-[#05150d]/90 dark:border-[#194b30]/60 dark:text-white h-9 text-xs rounded-lg shadow-xs">

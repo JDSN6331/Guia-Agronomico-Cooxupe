@@ -226,7 +226,7 @@ function PaginaMilhoSoja() {
 }
 
 function Ficha({ produto: p }: { produto: ProdutoMilhoSoja }) {
-  const legenda = [p.familia, p.fornecedor].filter(Boolean).join(" · ");
+  const legenda = [p.familia?.replace(/\./g, " › "), p.fornecedor].filter(Boolean).join(" · ");
 
   return (
     <AccordionItem value={p.id} className="panel border-none px-3.5 sm:px-4">
@@ -236,8 +236,10 @@ function Ficha({ produto: p }: { produto: ProdutoMilhoSoja }) {
             <FlaticonCornSoy size={18} className="sm:size-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="font-display text-sm sm:text-[15px] font-semibold text-foreground break-words leading-snug">{p.produto}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground break-words line-clamp-2 leading-tight">
+            <p className="font-display text-sm sm:text-[15px] font-semibold text-foreground break-words [overflow-wrap:anywhere] leading-snug">
+              {p.produto}
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground break-words [overflow-wrap:anywhere] line-clamp-2 leading-tight">
               {legenda}
             </p>
           </div>

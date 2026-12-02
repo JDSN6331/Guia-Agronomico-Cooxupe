@@ -153,7 +153,7 @@ export function AppShell({
   );
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-background">
+    <div className="flex h-screen h-[100dvh] w-full overflow-hidden bg-background">
       <OfflineIndicator />
 
       {/* Sidebar Desktop Adaptável (Expansível / Recolhível) */}
@@ -274,7 +274,7 @@ export function AppShell({
         </header>
 
         {/* Área Principal de Conteúdo com Scroll Interno Fluido */}
-        <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8 pb-24 lg:pb-8 flex flex-col">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-6 sm:px-6 lg:px-8 pb-24 lg:pb-8 flex flex-col">
           <div className="flex-1">{children}</div>
           <footer className="mt-12 pt-4 border-t border-border/40 text-center text-xs text-muted-foreground/80 space-y-1">
             <p className="font-semibold text-foreground">Guia Agronômico AgroBase</p>

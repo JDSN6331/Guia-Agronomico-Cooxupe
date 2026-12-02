@@ -367,15 +367,15 @@ function PaginaGestaoSistema() {
           {/* Aba 2: Atualização da Base (Upload de Excel / JSON) */}
           <TabsContent value="dados" className="mt-5 space-y-6">
             {/* Status do Dataset Atual */}
-            <div className="panel p-6 space-y-4">
+            <div className="panel p-4 sm:p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-4">
-                <div className="flex items-center gap-3">
-                  <span className="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
                     <FileSpreadsheet size={22} />
                   </span>
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <h3 className="font-display text-base font-bold">Base Agronômica em Uso</h3>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs text-muted-foreground break-words">
                       {programaAtual.versao || "Programa de Manejo AgroBase (Oficial 2026)"}
                       {historico[0]?.dataEnvio && !Number.isNaN(new Date(historico[0].dataEnvio).getTime())
                         ? ` · Atualizado em ${new Date(historico[0].dataEnvio).toLocaleString("pt-BR")}`
@@ -383,7 +383,7 @@ function PaginaGestaoSistema() {
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     variant="outline"
                     size="sm"
@@ -455,7 +455,7 @@ function PaginaGestaoSistema() {
             </div>
 
             {/* Componente de Upload de Planilha */}
-            <div className="panel p-6 space-y-4">
+            <div className="panel p-4 sm:p-6 space-y-4">
               <div>
                 <h3 className="font-display text-base font-bold">Enviar Nova Planilha de Atualização</h3>
                 <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
@@ -463,7 +463,7 @@ function PaginaGestaoSistema() {
                 </p>
               </div>
 
-              <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-primary/30 bg-primary/5 p-8 text-center transition-colors hover:border-primary/60">
+              <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-primary/30 bg-primary/5 p-5 sm:p-8 text-center transition-colors hover:border-primary/60">
                 <FileUp className="size-10 text-primary mb-3" />
                 <p className="font-display text-sm font-bold text-foreground">
                   Selecione a planilha completa do Programa de Uso Geral
@@ -474,7 +474,7 @@ function PaginaGestaoSistema() {
                 <input
                   type="file"
                   accept=".json,.xlsx,.xls"
-                  className="mt-4 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-4 file:py-2 file:text-xs file:font-semibold file:text-primary-foreground hover:file:bg-primary/90 cursor-pointer"
+                  className="mt-4 w-full max-w-full overflow-hidden text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-4 file:py-2 file:text-xs file:font-semibold file:text-primary-foreground hover:file:bg-primary/90 cursor-pointer"
                   disabled={importando}
                   onChange={async (e) => {
                     const input = e.currentTarget;
@@ -498,10 +498,10 @@ function PaginaGestaoSistema() {
             </div>
 
             {/* Histórico de Planilhas e Atualizações da Base (Audit Trail) */}
-            <div className="panel p-6 space-y-4">
+            <div className="panel p-4 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <History className="size-5 text-gold" />
+                  <History className="size-5 text-gold shrink-0" />
                   <h3 className="font-display text-base font-bold">Histórico de Versões & Planilhas Enviadas</h3>
                 </div>
                 <Badge variant="outline" className="border-gold/50 text-gold bg-gold/10 text-xs font-bold">
@@ -512,7 +512,102 @@ function PaginaGestaoSistema() {
                 Registro completo de atualizações oficiais da base agronômica e importações locais realizadas no navegador, com resumo das alterações em cada versão.
               </p>
 
-              <div className="overflow-x-auto rounded-xl border border-border">
+              {/* Versão Mobile: cartões empilhados sem rolagem horizontal */}
+              <div className="space-y-3 md:hidden">
+                {Array.isArray(historico) &&
+                  historico.filter(Boolean).map((v, index) => {
+                    const dataValida = v.dataEnvio ? new Date(v.dataEnvio) : new Date();
+                    const dataFormatada = isNaN(dataValida.getTime())
+                      ? "—"
+                      : dataValida.toLocaleString("pt-BR", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        });
+                    const emUso = index === 0;
+
+                    return (
+                      <article
+                        key={v.id || `hist-mob-${index}`}
+                        className={
+                          emUso
+                            ? "rounded-xl border border-primary/30 bg-primary/5 p-3.5 space-y-2.5"
+                            : "rounded-xl border border-border bg-card p-3.5 space-y-2.5"
+                        }
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="text-xs font-semibold text-foreground break-words [overflow-wrap:anywhere]">
+                                {v.nomeArquivo || "Programa de Uso Geral.xlsx"}
+                              </p>
+                              {emUso && (
+                                <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white text-[10px] px-1.5 py-0 h-4">
+                                  Em uso
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="text-[10px] text-gold font-medium break-words [overflow-wrap:anywhere] mt-0.5">
+                              {v.versao || "Oficial"}
+                            </p>
+                          </div>
+                          <span className="font-mono text-[10px] text-muted-foreground shrink-0">
+                            {dataFormatada}
+                          </span>
+                        </div>
+
+                        {v.resumo && (
+                          <p className="text-[11px] leading-snug text-muted-foreground break-words">
+                            {v.resumo}
+                          </p>
+                        )}
+
+                        <div className="grid grid-cols-3 gap-2 rounded-lg border border-border/60 bg-background/60 p-2 text-center">
+                          <div>
+                            <span className="block text-[10px] text-muted-foreground">Café</span>
+                            <span className="text-xs font-bold text-primary">{v.totalCafe ?? 0}</span>
+                          </div>
+                          <div>
+                            <span className="block text-[10px] text-muted-foreground">Milho/Soja</span>
+                            <span className="text-xs font-bold text-primary">{v.totalMilhoSoja ?? 0}</span>
+                          </div>
+                          <div>
+                            <span className="block text-[10px] text-muted-foreground">Famílias</span>
+                            <span className="text-xs font-bold text-primary">{v.totalFamilias ?? "—"}</span>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <span className="text-[11px] text-muted-foreground break-words">
+                            {v.enviadoPor || "Sistema"}
+                          </span>
+                          {emUso ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                exportarProgramaParaExcel(
+                                  programaAtual,
+                                  `Atual_${(v.nomeArquivo || "Planilha").replace(/\.[^/.]+$/, "")}.xlsx`,
+                                );
+                                toast.success("Exportando base em uso...");
+                              }}
+                              className="h-8 text-[11px] gap-1 border-gold/40 text-gold hover:bg-gold hover:text-black font-semibold"
+                            >
+                              <Download className="size-3" /> Exportar Atual (Excel)
+                            </Button>
+                          ) : (
+                            <Badge variant="secondary" className="text-[10px] font-normal">
+                              Registro Histórico
+                            </Badge>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+              </div>
+
+              {/* Versão Desktop: tabela completa */}
+              <div className="hidden md:block overflow-x-auto rounded-xl border border-border">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-muted/50 text-muted-foreground border-b border-border">
                     <tr>
