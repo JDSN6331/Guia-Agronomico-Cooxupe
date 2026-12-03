@@ -32,7 +32,7 @@ const familiasImportUrl = moduleUrl("familias-import", {
 });
 const schemaUrl = moduleUrl("programa-schema", { zod: import.meta.resolve("zod") });
 
-const { limparTextoPlanilha, normalizarTextoFamilia } = await import(classificadorUrl);
+const { limparTextoPlanilha } = await import(classificadorUrl);
 const { importarProgramaExcel, formatarDosagem } = await import(parserUrl);
 const { importarFamiliasComerciaisExcel } = await import(familiasImportUrl);
 const { programaSchema } = await import(schemaUrl);
@@ -127,37 +127,73 @@ test("catálogo de famílias comerciais corresponde à planilha Família Comerci
   const hashEsperado = createHash("sha256").update(bytesFamilias).digest("hex");
   assert.equal(familiasComerciais.hashFonte, hashEsperado);
 
-  const { catalogo } = importarFamiliasComerciaisExcel(workbookFamilias(), oficial, {
+  const wbFam = workbookFamilias();
+  const { catalogo } = importarFamiliasComerciaisExcel(wbFam, oficial, {
     arquivoFonte: "Família Comercial Insumos.xlsx",
     hashFonte: hashEsperado,
   });
   assert.equal(familiasComerciais.totalItens, 5144);
   assert.equal(catalogo.totalItens, 5144);
+  assert.equal(familiasComerciais.totalProdutos, 5093);
+  assert.equal(catalogo.totalProdutos, 5093);
   assert.equal(familiasComerciais.totalGrupos, catalogo.totalGrupos);
-  assert.equal(familiasComerciais.totalFamilias, catalogo.totalFamilias);
+  assert.equal(familiasComerciais.totalFamilias, 255);
+  assert.equal(catalogo.totalFamilias, 255);
   assert.equal(familiasComerciais.familias.length, familiasComerciais.totalFamilias);
   assert.deepEqual(familiasComerciais.familias, catalogo.familias);
 
+  // Conta diretamente da aba "Insumos" (coluna NOVA FAMILIA) para provar zero divergência em todos os grupos
+  const rowsInsumos = XLSX.utils
+    .sheet_to_json(wbFam.Sheets["Insumos"], { header: 1, raw: false, defval: "" })
+    .slice(1);
+  const esperadoPorFamilia = new Map();
+  for (const row of rowsInsumos) {
+    const desc = trim(row[1]);
+    if (!desc) continue;
+    const gRaw = trim(row[6]);
+    const partes = gRaw.split(".").map((p) => p.trim());
+    if (!gRaw || gRaw === ".." || partes.length !== 3 || partes.some((p) => !p)) continue;
+    const key = `${partes[0]}.${partes[1]}.${partes[2]}`.toLowerCase();
+    esperadoPorFamilia.set(key, (esperadoPorFamilia.get(key) || 0) + 1);
+  }
+  assert.equal(familiasComerciais.familias.length, esperadoPorFamilia.size);
+
   const cafeNomes = new Set(oficial.cafe.map((p) => p.produto));
   const msNomes = new Set(oficial.milhoSoja.map((p) => p.produto));
-  const familiasNorm = new Set();
+  const familiasChaves = new Set();
 
   for (const f of familiasComerciais.familias) {
     assert.ok(f.grupo);
     assert.ok(f.linha);
     assert.ok(f.sublinha);
     assert.equal(f.familia, `${f.grupo}.${f.linha}.${f.sublinha}`);
-    const fn = normalizarTextoFamilia(f.familia);
-    assert.equal(familiasNorm.has(fn), false, `Colisão normalizada de família: ${f.familia}`);
-    familiasNorm.add(fn);
-    assert.ok(f.produtos.length >= 1, `Família sem produtos: ${f.familia}`);
+    const fn = f.familia.toLowerCase();
+    assert.equal(familiasChaves.has(fn), false, `Colisão case-insensitive de família: ${f.familia}`);
+    familiasChaves.add(fn);
+    const esperado = esperadoPorFamilia.get(fn);
+    assert.equal(
+      f.produtos.length,
+      esperado,
+      `Divergência de contagem na família ${f.familia}: app=${f.produtos.length}, planilha=${esperado}`,
+    );
+    assert.equal(f.totalSkus, f.produtos.length);
     for (const prod of f.produtos) {
-      assert.ok(prod.nome);
+      assert.ok(prod.item, `Produto sem código Item em ${f.familia}: ${prod.nome}`);
+      assert.ok(prod.nome, `Produto sem nome em ${f.familia}`);
       if (prod.buscaCafe) assert.ok(cafeNomes.has(prod.buscaCafe), `buscaCafe inválida: ${prod.buscaCafe}`);
       if (prod.buscaMilhoSoja)
         assert.ok(msNomes.has(prod.buscaMilhoSoja), `buscaMilhoSoja inválida: ${prod.buscaMilhoSoja}`);
     }
   }
+
+  const acidoHumico = familiasComerciais.familias.find(
+    (f) => f.familia.toLowerCase() === "condicionador de solo.bioestimulantes.ácido húmico e fúlvico",
+  );
+  const acidoHumicoMp = familiasComerciais.familias.find(
+    (f) => f.familia.toLowerCase() === "condicionador de solo - mp.bioestimulantes.ácido húmico e fúlvico",
+  );
+  assert.equal(acidoHumico?.produtos.length, 24);
+  assert.equal(acidoHumicoMp?.produtos.length, 1);
 });
 
 test("dosagens numéricas, faixas, textos, vazios e células mescladas mantêm seu significado", () => {
@@ -292,7 +328,7 @@ test("importação atualiza snapshot, emite evento, persiste e restaura a base o
   assert.match(historicoOficial[0].dataEnvio, /^2026-12-02/);
   assert.equal(historicoOficial[0].totalCafe, 483);
   assert.equal(historicoOficial[0].totalMilhoSoja, 522);
-  assert.equal(historicoOficial[0].totalFamilias, 245);
+  assert.equal(historicoOficial[0].totalFamilias, 255);
   assert.match(historicoOficial[0].nomeArquivo, /Programa de Uso Geral\.xlsx/);
   assert.match(historicoOficial[0].nomeArquivo, /Família Comercial Insumos\.xlsx/);
   assert.equal(store.obterHistoricoVersoes().length, historicoOficial.length);

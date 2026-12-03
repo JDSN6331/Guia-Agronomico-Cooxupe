@@ -90,6 +90,8 @@ const indiceExistente = Array.isArray(historicoAtual)
   ? historicoAtual.findIndex((item) => item && item.id === idAtual)
   : -1;
 
+const resumoAtual = `Atualização oficial automática: ${dataPrograma.cafe.length} produtos de Café, ${dataPrograma.milhoSoja.length} de Milho e Soja e ${catalogoFamilias.totalFamilias} famílias (${catalogoFamilias.totalProdutos.toLocaleString("pt-BR")} itens mapeados fielmente da coluna NOVA FAMILIA, de ${catalogoFamilias.totalItens.toLocaleString("pt-BR")} linhas na planilha).`;
+
 let historicoProximo;
 if (indiceExistente >= 0) {
   historicoProximo = historicoAtual.map((item, idx) =>
@@ -99,6 +101,7 @@ if (indiceExistente >= 0) {
           totalCafe: dataPrograma.cafe.length,
           totalMilhoSoja: dataPrograma.milhoSoja.length,
           totalFamilias: catalogoFamilias.totalFamilias,
+          resumo: resumoAtual,
         }
       : item,
   );
@@ -112,7 +115,7 @@ if (indiceExistente >= 0) {
     totalCafe: dataPrograma.cafe.length,
     totalMilhoSoja: dataPrograma.milhoSoja.length,
     totalFamilias: catalogoFamilias.totalFamilias,
-    resumo: `Atualização oficial automática: ${dataPrograma.cafe.length} produtos de Café, ${dataPrograma.milhoSoja.length} de Milho e Soja e ${catalogoFamilias.totalFamilias} famílias (${catalogoFamilias.totalProdutos.toLocaleString("pt-BR")} produtos consolidados a partir de ${catalogoFamilias.totalItens.toLocaleString("pt-BR")} itens).`,
+    resumo: resumoAtual,
   };
   historicoProximo = [novoRegistro, ...(Array.isArray(historicoAtual) ? historicoAtual : [])];
 }

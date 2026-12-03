@@ -7,8 +7,8 @@
     "enviadoPor": "José Duque da Silva Neto",
     "totalCafe": 483,
     "totalMilhoSoja": 522,
-    "totalFamilias": 245,
-    "resumo": "Atualização da aba Café (473 → 483 produtos, com novas inclusões e revisões técnicas) e adoção oficial da planilha Família Comercial Insumos (245 famílias em Grupo › Linha › Sublinha, 3.182 produtos consolidados a partir de 5.144 itens)."
+    "totalFamilias": 255,
+    "resumo": "Atualização oficial automática: 483 produtos de Café, 522 de Milho e Soja e 255 famílias (5.093 itens mapeados fielmente da coluna NOVA FAMILIA, de 5.144 linhas na planilha)."
   },
   {
     "id": "versao-oficial-c9a4ed983bfa",

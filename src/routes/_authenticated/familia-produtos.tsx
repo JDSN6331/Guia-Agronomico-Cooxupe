@@ -13,13 +13,10 @@ import {
 } from "@/components/ui/accordion";
 import catalogoFamiliasJson from "@/data/familias-comerciais.json";
 import { normalizar } from "@/data/programa";
-import type { ProdutoCafe, ProdutoMilhoSoja } from "@/data/programa";
 import type {
   CatalogoFamiliasComerciais,
   FamiliaComercialConsolidada,
-  ProdutoFamiliaComercial,
 } from "@/lib/familias-import";
-import { usePrograma } from "@/lib/use-programa";
 
 export const Route = createFileRoute("/_authenticated/familia-produtos")({
   head: () => ({
@@ -36,98 +33,14 @@ export const Route = createFileRoute("/_authenticated/familia-produtos")({
 
 const TAMANHO_PAGINA_PRODUTOS = 60;
 
-function chaveProduto(nome: string): string {
-  return normalizar(nome)
-    .replace(/[^a-z0-9+%]+/g, "")
-    .trim();
-}
-
 function PaginaFamiliasProdutos() {
-  const programa = usePrograma();
   const catalogoFamilias = catalogoFamiliasJson as CatalogoFamiliasComerciais;
   const [termo, setTermo] = useState("");
 
-  // Garante que eventuais alterações locais no Programa via upload também apareçam
   const familiasCompletas = useMemo<FamiliaComercialConsolidada[]>(() => {
-    const mapa = new Map<
-      string,
-      {
-        grupo: string;
-        linha: string;
-        sublinha: string;
-        familia: string;
-        totalSkus: number;
-        produtos: Map<string, ProdutoFamiliaComercial>;
-      }
-    >();
-
-    for (const f of catalogoFamilias.familias) {
-      const prodMap = new Map<string, ProdutoFamiliaComercial>();
-      for (const p of f.produtos) {
-        prodMap.set(chaveProduto(p.nome), { ...p });
-      }
-      mapa.set(f.familia, {
-        grupo: f.grupo,
-        linha: f.linha,
-        sublinha: f.sublinha,
-        familia: f.familia,
-        totalSkus: f.totalSkus,
-        produtos: prodMap,
-      });
-    }
-
-    const integrar = (
-      lista: (ProdutoCafe | ProdutoMilhoSoja)[],
-      campo: "buscaCafe" | "buscaMilhoSoja",
-    ) => {
-      for (const p of lista) {
-        if (!p.familia) continue;
-        let bucket = mapa.get(p.familia);
-        if (!bucket) {
-          bucket = {
-            grupo: p.grupo || "Outros",
-            linha: p.linha || p.grupo || "Outros",
-            sublinha: p.sublinha || p.familia,
-            familia: p.familia,
-            totalSkus: 0,
-            produtos: new Map(),
-          };
-          mapa.set(p.familia, bucket);
-        }
-        const key = chaveProduto(p.produto);
-        const atual = bucket.produtos.get(key);
-        if (!atual) {
-          bucket.produtos.set(key, {
-            nome: p.produto,
-            ...(p.fornecedor ? { fornecedor: p.fornecedor } : {}),
-            [campo]: p.produto,
-          });
-        } else if (!atual[campo]) {
-          atual[campo] = p.produto;
-        }
-      }
-    };
-
-    integrar((programa.cafe || []) as ProdutoCafe[], "buscaCafe");
-    integrar((programa.milhoSoja || []) as ProdutoMilhoSoja[], "buscaMilhoSoja");
-
     const cmp = (a: string, b: string) => a.localeCompare(b, "pt-BR");
-    return Array.from(mapa.values())
-      .map((b) => {
-        const produtos = Array.from(b.produtos.values()).sort((a, c) => cmp(a.nome, c.nome));
-        return {
-          grupo: b.grupo,
-          linha: b.linha,
-          sublinha: b.sublinha,
-          familia: b.familia,
-          totalSkus: b.totalSkus,
-          qtdCafe: produtos.filter((p) => Boolean(p.buscaCafe)).length,
-          qtdMilhoSoja: produtos.filter((p) => Boolean(p.buscaMilhoSoja)).length,
-          produtos,
-        };
-      })
-      .sort((a, b) => cmp(a.familia, b.familia));
-  }, [catalogoFamilias, programa]);
+    return [...catalogoFamilias.familias].sort((a, b) => cmp(a.familia, b.familia));
+  }, [catalogoFamilias]);
 
   // Busca exclusivamente pelo nome da família
   const familiasFiltradas = useMemo(() => {
@@ -237,44 +150,55 @@ function CartaoFamilia({ fam }: { fam: FamiliaComercialConsolidada }) {
 
       <AccordionContent className="pt-2.5 pb-4 space-y-3 border-t border-border/50">
         <div className="grid gap-2 sm:grid-cols-2">
-          {visiveis.map((prod) => (
-            <div
-              key={`${fam.familia}::${prod.nome}`}
-              className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 min-w-0 rounded-xl border border-border/70 bg-card px-3 py-2.5"
-            >
-              <div className="w-full min-w-0 flex-1">
-                <p className="text-xs sm:text-sm font-semibold text-foreground break-words [overflow-wrap:anywhere] leading-snug">
-                  {prod.nome}
-                </p>
-                {prod.fornecedor && (
-                  <p className="text-[11px] text-muted-foreground break-words [overflow-wrap:anywhere] mt-0.5">
-                    {prod.fornecedor}
-                  </p>
-                )}
-              </div>
+          {visiveis.map((prod) => {
+            const subtitulo = [prod.item ? `Item ${prod.item}` : "", prod.fornecedor || ""]
+              .filter(Boolean)
+              .join(" · ");
+            const temCafe = Boolean(prod.buscaCafe || prod.culturas?.includes("Café"));
+            const temMilhoSoja = Boolean(
+              prod.buscaMilhoSoja ||
+                prod.culturas?.some((c) => c === "Milho" || c === "Soja"),
+            );
 
-              {(prod.buscaCafe || prod.buscaMilhoSoja) && (
-                <div className="flex flex-wrap items-center sm:justify-end gap-1.5 shrink-0">
-                  {prod.buscaCafe && (
-                    <Badge
-                      variant="outline"
-                      className="border-primary/40 bg-primary/10 text-primary text-[10px] font-semibold"
-                    >
-                      Café
-                    </Badge>
-                  )}
-                  {prod.buscaMilhoSoja && (
-                    <Badge
-                      variant="outline"
-                      className="border-gold/50 bg-gold/10 text-gold text-[10px] font-semibold"
-                    >
-                      Milho/Soja
-                    </Badge>
+            return (
+              <div
+                key={`${fam.familia}::${prod.item || prod.nome}`}
+                className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 min-w-0 rounded-xl border border-border/70 bg-card px-3 py-2.5"
+              >
+                <div className="w-full min-w-0 flex-1">
+                  <p className="text-xs sm:text-sm font-semibold text-foreground break-words [overflow-wrap:anywhere] leading-snug">
+                    {prod.nome}
+                  </p>
+                  {subtitulo && (
+                    <p className="text-[11px] text-muted-foreground break-words [overflow-wrap:anywhere] mt-0.5">
+                      {subtitulo}
+                    </p>
                   )}
                 </div>
-              )}
-            </div>
-          ))}
+
+                {(temCafe || temMilhoSoja) && (
+                  <div className="flex flex-wrap items-center sm:justify-end gap-1.5 shrink-0">
+                    {temCafe && (
+                      <Badge
+                        variant="outline"
+                        className="border-primary/40 bg-primary/10 text-primary text-[10px] font-semibold"
+                      >
+                        Café
+                      </Badge>
+                    )}
+                    {temMilhoSoja && (
+                      <Badge
+                        variant="outline"
+                        className="border-gold/50 bg-gold/10 text-gold text-[10px] font-semibold"
+                      >
+                        Milho/Soja
+                      </Badge>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         {restantes > 0 && (

@@ -10,6 +10,7 @@ import {
 import type { ProgramaData } from "./programa-store";
 
 export type ProdutoFamiliaComercial = {
+  item?: string | undefined;
   nome: string;
   fornecedor?: string | undefined;
   buscaCafe?: string | undefined;
@@ -49,6 +50,7 @@ type LinhaBrutaInsumo = {
   grupoRaw: string;
   linhaRaw: string;
   sublinhaRaw: string;
+  familiaNovaRaw: string;
   familiaErpRaw: string;
   familiaPlanRaw: string;
   chaveBase: string;
@@ -213,12 +215,6 @@ export function limparFornecedorExibicao(fornecedor: string): string {
   return reduzido || limpo;
 }
 
-function chaveProdutoConsolidado(nome: string): string {
-  return normalizarTextoFamilia(nome)
-    .replace(/[^a-z0-9+%]+/g, "")
-    .trim();
-}
-
 function fornecedoresCompativeis(fornPrograma: string, fornInsumo: string): boolean {
   const fp = normalizarTokensMatch(fornPrograma);
   const fi = normalizarTokensMatch(fornInsumo);
@@ -370,6 +366,7 @@ export function importarFamiliasComerciaisExcel(
     const grupoRaw = row[3] || "";
     const linhaRaw = row[4] || "";
     const sublinhaRaw = row[5] || "";
+    const familiaNovaRaw = row[6] || "";
     const familiaErpRaw = row[27] || "";
     const familiaPlanRaw = row[30] || "";
     const fornecedor = row[2] || "";
@@ -384,6 +381,7 @@ export function importarFamiliasComerciaisExcel(
       grupoRaw,
       linhaRaw,
       sublinhaRaw,
+      familiaNovaRaw,
       familiaErpRaw,
       familiaPlanRaw,
       chaveBase,
@@ -503,147 +501,82 @@ export function importarFamiliasComerciaisExcel(
     }
   }
 
-  // Consolida por Família Comercial (Grupo.Linha.Sublinha) -> Produtos únicos
-  type BucketProduto = {
-    nome: string;
-    fornecedor: string;
-    buscaCafe?: string | undefined;
-    buscaMilhoSoja?: string | undefined;
-    culturas: Set<string>;
-  };
-
+  // Consolida 1-para-1 pela coluna NOVA FAMILIA (col. G), idêntico ao AutoFiltro da planilha
   type BucketFamilia = {
-    grupo: string;
-    linha: string;
-    sublinha: string;
-    familia: string;
-    totalSkus: number;
-    produtos: Map<string, BucketProduto>;
+    variantes: Map<string, number>;
+    produtos: ProdutoFamiliaComercial[];
   };
 
   const familiasMap = new Map<string, BucketFamilia>();
-  const garantirFamilia = (cls: ClassificacaoFamilia): BucketFamilia => {
-    let bucket = familiasMap.get(cls.familia);
-    if (!bucket) {
-      bucket = {
-        grupo: cls.grupo,
-        linha: cls.linha,
-        sublinha: cls.sublinha,
-        familia: cls.familia,
-        totalSkus: 0,
-        produtos: new Map(),
-      };
-      familiasMap.set(cls.familia, bucket);
-    }
-    return bucket;
-  };
-
-  const adicionarProdutoNaFamilia = (
-    bucket: BucketFamilia,
-    dados: {
-      nome: string;
-      fornecedor: string;
-      buscaCafe?: string | undefined;
-      buscaMilhoSoja?: string | undefined;
-      culturas?: string[] | undefined;
-    },
-  ) => {
-    const chave = chaveProdutoConsolidado(dados.nome);
-    if (!chave) return;
-    const existente = bucket.produtos.get(chave);
-    if (!existente) {
-      bucket.produtos.set(chave, {
-        nome: dados.nome,
-        fornecedor: dados.fornecedor,
-        ...(dados.buscaCafe ? { buscaCafe: dados.buscaCafe } : {}),
-        ...(dados.buscaMilhoSoja ? { buscaMilhoSoja: dados.buscaMilhoSoja } : {}),
-        culturas: new Set(dados.culturas || []),
-      });
-      return;
-    }
-    if (!existente.fornecedor && dados.fornecedor) existente.fornecedor = dados.fornecedor;
-    if (!existente.buscaCafe && dados.buscaCafe) existente.buscaCafe = dados.buscaCafe;
-    if (!existente.buscaMilhoSoja && dados.buscaMilhoSoja)
-      existente.buscaMilhoSoja = dados.buscaMilhoSoja;
-    for (const c of dados.culturas || []) existente.culturas.add(c);
-  };
+  const cmp = (a: string, b: string) => a.localeCompare(b, "pt-BR");
 
   for (const entrada of brutos) {
-    const cls = entrada.classificacao!;
-    const bucket = garantirFamilia(cls);
-    bucket.totalSkus += 1;
+    const familiaNova = entrada.familiaNovaRaw.trim();
+    const partes = familiaNova.split(".").map((p) => p.trim());
+    if (!familiaNova || familiaNova === ".." || partes.length !== 3 || partes.some((p) => !p)) {
+      continue;
+    }
+
+    const gClean = `${partes[0]}.${partes[1]}.${partes[2]}`;
+    const chaveFamiliaBucket = gClean.toLowerCase();
+
+    let bucket = familiasMap.get(chaveFamiliaBucket);
+    if (!bucket) {
+      bucket = {
+        variantes: new Map(),
+        produtos: [],
+      };
+      familiasMap.set(chaveFamiliaBucket, bucket);
+    }
+
+    bucket.variantes.set(gClean, (bucket.variantes.get(gClean) || 0) + 1);
 
     const nomeCafe = skuCafeNome.get(entrada);
     const nomeMs = skuMsNome.get(entrada);
-    const nomeExibicao = nomeCafe || nomeMs || limparNomeProdutoExibicao(entrada.descricao, cls.grupo);
+    const fornecedor = limparFornecedorExibicao(entrada.fornecedor);
+    const culturas = Array.from(new Set(entrada.culturas)).sort(cmp);
 
-    adicionarProdutoNaFamilia(bucket, {
-      nome: nomeExibicao,
-      fornecedor: limparFornecedorExibicao(entrada.fornecedor),
-      buscaCafe: nomeCafe,
-      buscaMilhoSoja: nomeMs,
-      culturas: entrada.culturas,
+    bucket.produtos.push({
+      ...(entrada.item ? { item: entrada.item } : {}),
+      nome: entrada.descricao,
+      ...(fornecedor ? { fornecedor } : {}),
+      ...(nomeCafe ? { buscaCafe: nomeCafe } : {}),
+      ...(nomeMs ? { buscaMilhoSoja: nomeMs } : {}),
+      ...(culturas.length > 0 ? { culturas } : {}),
     });
   }
 
-  // Inclui também produtos do Programa de Uso Geral classificados por equivalência
-  if (programa) {
-    for (const p of programa.cafe) {
-      if (!p.familia) continue;
-      const cls = parsearFamiliaPonto(p.familia);
-      if (!cls) continue;
-      const bucket = garantirFamilia(cls);
-      adicionarProdutoNaFamilia(bucket, {
-        nome: p.produto,
-        fornecedor: limparFornecedorExibicao(p.fornecedor || ""),
-        buscaCafe: p.produto,
-        culturas: ["Café"],
-      });
-    }
-    for (const p of programa.milhoSoja) {
-      if (!p.familia) continue;
-      const cls = parsearFamiliaPonto(p.familia);
-      if (!cls) continue;
-      const bucket = garantirFamilia(cls);
-      adicionarProdutoNaFamilia(bucket, {
-        nome: p.produto,
-        fornecedor: limparFornecedorExibicao(p.fornecedor || ""),
-        buscaMilhoSoja: p.produto,
-        culturas: p.cultura ? [p.cultura] : undefined,
-      });
-    }
-  }
-
-  const cmp = (a: string, b: string) => a.localeCompare(b, "pt-BR");
   const gruposSet = new Set<string>();
   const linhasSet = new Set<string>();
 
   const familias: FamiliaComercialConsolidada[] = Array.from(familiasMap.values())
     .map((bucket) => {
-      gruposSet.add(bucket.grupo);
-      linhasSet.add(`${bucket.grupo}|${bucket.linha}`);
+      const familiaOficial = Array.from(bucket.variantes.entries()).sort(
+        (a, b) => b[1] - a[1] || cmp(a[0], b[0]),
+      )[0]![0];
+      const [grupo = "", linha = "", sublinha = ""] = familiaOficial.split(".");
 
-      const produtos: ProdutoFamiliaComercial[] = Array.from(bucket.produtos.values())
-        .map((p) => {
-          const culturas = Array.from(p.culturas).sort(cmp);
-          return {
-            nome: p.nome,
-            ...(p.fornecedor ? { fornecedor: p.fornecedor } : {}),
-            ...(p.buscaCafe ? { buscaCafe: p.buscaCafe } : {}),
-            ...(p.buscaMilhoSoja ? { buscaMilhoSoja: p.buscaMilhoSoja } : {}),
-            ...(culturas.length > 0 ? { culturas } : {}),
-          };
-        })
-        .sort((a, b) => cmp(a.nome, b.nome));
+      gruposSet.add(grupo);
+      linhasSet.add(`${grupo}|${linha}`);
+
+      const produtos = [...bucket.produtos].sort(
+        (a, b) => cmp(a.nome, b.nome) || cmp(a.item || "", b.item || ""),
+      );
 
       return {
-        grupo: bucket.grupo,
-        linha: bucket.linha,
-        sublinha: bucket.sublinha,
-        familia: bucket.familia,
-        totalSkus: bucket.totalSkus,
-        qtdCafe: produtos.filter((p) => Boolean(p.buscaCafe)).length,
-        qtdMilhoSoja: produtos.filter((p) => Boolean(p.buscaMilhoSoja)).length,
+        grupo,
+        linha,
+        sublinha,
+        familia: familiaOficial,
+        totalSkus: produtos.length,
+        qtdCafe: produtos.filter(
+          (p) => Boolean(p.buscaCafe) || Boolean(p.culturas?.includes("Café")),
+        ).length,
+        qtdMilhoSoja: produtos.filter(
+          (p) =>
+            Boolean(p.buscaMilhoSoja) ||
+            Boolean(p.culturas?.some((c) => c === "Milho" || c === "Soja")),
+        ).length,
         produtos,
       };
     })
