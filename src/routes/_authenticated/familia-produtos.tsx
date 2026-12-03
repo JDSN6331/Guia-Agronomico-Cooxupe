@@ -150,10 +150,7 @@ function CartaoFamilia({ fam }: { fam: FamiliaComercialConsolidada }) {
 
       <AccordionContent className="pt-2.5 pb-4 space-y-3 border-t border-border/50">
         <div className="grid gap-2 sm:grid-cols-2">
-          {visiveis.map((prod) => {
-            const subtitulo = [prod.item ? `Item ${prod.item}` : "", prod.fornecedor || ""]
-              .filter(Boolean)
-              .join(" · ");
+          {visiveis.map((prod, idx) => {
             const temCafe = Boolean(prod.buscaCafe || prod.culturas?.includes("Café"));
             const temMilhoSoja = Boolean(
               prod.buscaMilhoSoja ||
@@ -162,16 +159,16 @@ function CartaoFamilia({ fam }: { fam: FamiliaComercialConsolidada }) {
 
             return (
               <div
-                key={`${fam.familia}::${prod.item || prod.nome}`}
+                key={`${fam.familia}::${idx}::${prod.nome}`}
                 className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 min-w-0 rounded-xl border border-border/70 bg-card px-3 py-2.5"
               >
                 <div className="w-full min-w-0 flex-1">
                   <p className="text-xs sm:text-sm font-semibold text-foreground break-words [overflow-wrap:anywhere] leading-snug">
                     {prod.nome}
                   </p>
-                  {subtitulo && (
+                  {prod.fornecedor && (
                     <p className="text-[11px] text-muted-foreground break-words [overflow-wrap:anywhere] mt-0.5">
-                      {subtitulo}
+                      {prod.fornecedor}
                     </p>
                   )}
                 </div>

@@ -178,7 +178,11 @@ test("catálogo de famílias comerciais corresponde à planilha Família Comerci
     );
     assert.equal(f.totalSkus, f.produtos.length);
     for (const prod of f.produtos) {
-      assert.ok(prod.item, `Produto sem código Item em ${f.familia}: ${prod.nome}`);
+      assert.equal(
+        "item" in prod,
+        false,
+        `Código de item não deve ser exposto em ${f.familia}: ${prod.nome}`,
+      );
       assert.ok(prod.nome, `Produto sem nome em ${f.familia}`);
       if (prod.buscaCafe) assert.ok(cafeNomes.has(prod.buscaCafe), `buscaCafe inválida: ${prod.buscaCafe}`);
       if (prod.buscaMilhoSoja)

@@ -10,7 +10,6 @@ import {
 import type { ProgramaData } from "./programa-store";
 
 export type ProdutoFamiliaComercial = {
-  item?: string | undefined;
   nome: string;
   fornecedor?: string | undefined;
   buscaCafe?: string | undefined;
@@ -504,7 +503,7 @@ export function importarFamiliasComerciaisExcel(
   // Consolida 1-para-1 pela coluna NOVA FAMILIA (col. G), idêntico ao AutoFiltro da planilha
   type BucketFamilia = {
     variantes: Map<string, number>;
-    produtos: ProdutoFamiliaComercial[];
+    produtos: { item: string; dado: ProdutoFamiliaComercial }[];
   };
 
   const familiasMap = new Map<string, BucketFamilia>();
@@ -537,12 +536,14 @@ export function importarFamiliasComerciaisExcel(
     const culturas = Array.from(new Set(entrada.culturas)).sort(cmp);
 
     bucket.produtos.push({
-      ...(entrada.item ? { item: entrada.item } : {}),
-      nome: entrada.descricao,
-      ...(fornecedor ? { fornecedor } : {}),
-      ...(nomeCafe ? { buscaCafe: nomeCafe } : {}),
-      ...(nomeMs ? { buscaMilhoSoja: nomeMs } : {}),
-      ...(culturas.length > 0 ? { culturas } : {}),
+      item: entrada.item || "",
+      dado: {
+        nome: entrada.descricao,
+        ...(fornecedor ? { fornecedor } : {}),
+        ...(nomeCafe ? { buscaCafe: nomeCafe } : {}),
+        ...(nomeMs ? { buscaMilhoSoja: nomeMs } : {}),
+        ...(culturas.length > 0 ? { culturas } : {}),
+      },
     });
   }
 
@@ -559,9 +560,9 @@ export function importarFamiliasComerciaisExcel(
       gruposSet.add(grupo);
       linhasSet.add(`${grupo}|${linha}`);
 
-      const produtos = [...bucket.produtos].sort(
-        (a, b) => cmp(a.nome, b.nome) || cmp(a.item || "", b.item || ""),
-      );
+      const produtos = [...bucket.produtos]
+        .sort((a, b) => cmp(a.dado.nome, b.dado.nome) || cmp(a.item, b.item))
+        .map((x) => x.dado);
 
       return {
         grupo,
